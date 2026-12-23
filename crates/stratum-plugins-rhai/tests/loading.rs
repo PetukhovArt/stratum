@@ -47,6 +47,7 @@ fn build_graph() -> CompoundGraph {
             path: PathBuf::from("src/app"),
             depends_on: vec![],
             slices: false,
+            enforce_entry: false,
         },
     );
     g.layers.insert(
@@ -57,6 +58,7 @@ fn build_graph() -> CompoundGraph {
             path: PathBuf::from("src/legacy"),
             depends_on: vec![],
             slices: false,
+            enforce_entry: false,
         },
     );
     for m in [
@@ -98,6 +100,7 @@ fn config_with_custom_rule() -> Config {
             path: "src/app".into(),
             depends_on: vec![],
             slices: false,
+            enforce_entry: false,
         }],
         rules,
         overrides: vec![],

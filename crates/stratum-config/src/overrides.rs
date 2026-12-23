@@ -122,6 +122,7 @@ mod tests {
                 path: "src/shared".into(),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             }],
             rules,
             overrides: vec![],

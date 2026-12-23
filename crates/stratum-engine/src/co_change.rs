@@ -127,14 +127,14 @@ fn globs(patterns: &[String]) -> Arg {
 
 /// `file` holds a `stratum-ignore` directive naming the rule, with a reason, in any comment
 /// syntax: the text is scanned line by line, so `//`, `#`, `--` and `<!-- -->` all work.
-fn acknowledges(root: &Utf8Path, file: &str) -> bool {
+pub(crate) fn acknowledges_slug(root: &Utf8Path, file: &str, slug: &str) -> bool {
     let Ok(text) = std::fs::read_to_string(root.join(file)) else {
         return false;
     };
-    text.lines().any(acknowledging_line)
+    text.lines().any(|line| acknowledging_line_for(line, slug))
 }
 
-fn acknowledging_line(line: &str) -> bool {
+fn acknowledging_line_for(line: &str, slug: &str) -> bool {
     let Some((_, rest)) = line.split_once(DIRECTIVE) else {
         return false;
     };
@@ -149,7 +149,16 @@ fn acknowledging_line(line: &str) -> bool {
         .trim_end_matches("*/")
         .trim_end_matches("-->")
         .trim();
-    !reason.is_empty() && slugs.split(',').any(|s| s.trim() == CO_CHANGE_SLUG)
+    !reason.is_empty() && slugs.split(',').any(|s| s.trim() == slug)
+}
+
+fn acknowledges(root: &Utf8Path, file: &str) -> bool {
+    acknowledges_slug(root, file, CO_CHANGE_SLUG)
+}
+
+#[cfg(test)]
+fn acknowledging_line(line: &str) -> bool {
+    acknowledging_line_for(line, CO_CHANGE_SLUG)
 }
 
 #[cfg(test)]

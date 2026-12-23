@@ -1,10 +1,123 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Config",
+  "description": "The whole `stratum.config.jsonc` document.",
+  "type": "object",
+  "required": [
+    "version"
+  ],
+  "properties": {
+    "actors": {
+      "description": "The roles of the people who use the systems, drawn above them on the System level. Needs `systems`. A child list replaces the `extends` parent's list.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ActorConfig"
+      }
+    },
+    "features": {
+      "description": "Keyed by feature id (`^[\\w.-]+$`). A feature is its `entry` modules plus every module they reach by static imports, type-only imports included. Without it, every folder or file directly in the first layer with `slices: true` is a feature, a folder a nested layer claims included. A child map replaces the `extends` parent's map.",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/FeatureConfig"
+      },
+      "propertyNames": {
+        "pattern": "^[\\w.-]+$"
+      }
+    },
+    "layers": {
+      "description": "Merged with the `extends` parent by `id`: a child entry overrides the parent entry field by field.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/LayerConfig"
+      }
+    },
+    "messages": {
+      "description": "A project's own wording for `lint` output, overriding the built-in text: `titles` by rule slug, `texts` by catalog key (`stratum-lint messages` lists both). Display only: the baseline and Code Quality fingerprints stay keyed on the built-in text. Merged with the `extends` parent key by key.",
+      "default": {
+        "titles": {},
+        "texts": {}
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/Messages"
+        }
+      ]
+    },
+    "overrides": {
+      "description": "Appended after the `extends` parent's overrides; the last matching block wins per rule.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/OverrideBlock"
+      }
+    },
+    "project": {
+      "default": {
+        "extends": null,
+        "ignore": [],
+        "entry_points": []
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/ProjectConfig"
+        }
+      ]
+    },
+    "rules": {
+      "description": "Keyed by rule slug. Merged with the `extends` parent by slug, field by field.",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/RuleConfig"
+      }
+    },
+    "structure": {
+      "description": "Merged with the `extends` parent field by field; a child list replaces the parent's list.",
+      "default": {
+        "entries": [
+          "index.ts",
+          "index.tsx",
+          "index.js",
+          "index.jsx",
+          "index.vue"
+        ],
+        "segments": [],
+        "private": []
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/Structure"
+        }
+      ]
+    },
+    "systems": {
+      "description": "The systems this project talks to, and this project itself as the one with `self`. A child list replaces the `extends` parent's list.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SystemConfig"
+      }
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "$schema": {
+      "type": "string"
+    }
+  },
   "additionalProperties": false,
   "definitions": {
     "ActorConfig": {
-      "additionalProperties": false,
       "description": "A role of a person who uses the systems.",
+      "type": "object",
+      "required": [
+        "id"
+      ],
       "properties": {
         "description": {
           "default": null,
@@ -18,143 +131,160 @@
           "type": "string"
         },
         "name": {
-          "default": null,
           "description": "Shown instead of the id; defaults to the id.",
+          "default": null,
           "type": [
             "string",
             "null"
           ]
         },
         "uses": {
-          "default": [],
           "description": "The systems this role uses.",
+          "default": [],
+          "type": "array",
           "items": {
             "$ref": "#/definitions/UseConfig"
-          },
-          "type": "array"
+          }
         }
       },
-      "required": [
-        "id"
-      ],
-      "type": "object"
+      "additionalProperties": false
     },
     "CallMatcher": {
       "anyOf": [
         {
-          "additionalProperties": false,
           "description": "`callee(…)` whose argument at `name_arg` (from 0) is a string literal naming the contract. `callee` is `name`, `obj.name` or `*.name`, as in `stratum/restricted-calls`.",
+          "type": "object",
+          "required": [
+            "callee",
+            "name_arg"
+          ],
           "properties": {
             "callee": {
               "type": "string"
             },
             "name_arg": {
+              "type": "integer",
               "format": "uint",
-              "minimum": 0.0,
-              "type": "integer"
+              "minimum": 0.0
             }
           },
-          "required": [
-            "callee",
-            "name_arg"
-          ],
-          "type": "object"
+          "additionalProperties": false
         },
         {
-          "additionalProperties": false,
           "description": "`const c = factory(…)` whose argument at `service_arg` (from 0) is an identifier naming the service, then `c.method(…)` in the same module: the contract `Service.method`.",
+          "type": "object",
+          "required": [
+            "factory",
+            "service_arg"
+          ],
           "properties": {
             "factory": {
               "type": "string"
             },
             "service_arg": {
+              "type": "integer",
               "format": "uint",
-              "minimum": 0.0,
-              "type": "integer"
+              "minimum": 0.0
             }
           },
-          "required": [
-            "factory",
-            "service_arg"
-          ],
-          "type": "object"
+          "additionalProperties": false
         }
       ]
     },
     "ContractSource": {
       "oneOf": [
         {
-          "additionalProperties": false,
           "description": "Each `rpc M(…) returns (…)` of a `service S` in a `*.proto` file is the contract `S.M`.",
-          "properties": {
-            "kind": {
-              "enum": [
-                "proto"
-              ],
-              "type": "string"
-            }
-          },
+          "type": "object",
           "required": [
             "kind"
           ],
-          "type": "object"
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "proto"
+              ]
+            }
+          },
+          "additionalProperties": false
         },
         {
-          "additionalProperties": false,
           "description": "Each `fn` of a `*.rs` file under `#[attr]` or `#[attr(…)]` is a contract named after the function; `attr` is a path such as `tauri::command`, and its last segment matches too.",
+          "type": "object",
+          "required": [
+            "attr",
+            "kind"
+          ],
           "properties": {
             "attr": {
               "type": "string"
             },
             "kind": {
+              "type": "string",
               "enum": [
                 "rust-attr"
-              ],
-              "type": "string"
+              ]
             }
           },
-          "required": [
-            "attr",
-            "kind"
-          ],
-          "type": "object"
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Extends": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ]
     },
     "FeatureConfig": {
-      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "entry"
+      ],
       "properties": {
         "entry": {
           "description": "Globs relative to the project root of the modules the feature starts from; each must match a module.",
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
         },
         "name": {
-          "default": null,
           "description": "Shown instead of the id; defaults to the id.",
+          "default": null,
           "type": [
             "string",
             "null"
           ]
         }
       },
-      "required": [
-        "entry"
-      ],
-      "type": "object"
+      "additionalProperties": false
     },
     "LayerConfig": {
-      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "path"
+      ],
       "properties": {
         "depends_on": {
-          "default": [],
           "description": "Ids of the layers this layer may import from.",
+          "default": [],
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
+        },
+        "enforce_entry": {
+          "type": "boolean"
         },
         "id": {
           "type": "string"
@@ -164,116 +294,119 @@
           "type": "string"
         },
         "slices": {
-          "default": false,
           "description": "Each direct child of `path`, folder or source file, is a slice: a container isolated from its siblings.",
+          "default": false,
           "type": "boolean"
         }
       },
-      "required": [
-        "id",
-        "path"
-      ],
-      "type": "object"
+      "additionalProperties": false
     },
     "Messages": {
-      "additionalProperties": false,
       "description": "A project's own texts for the output of `lint`: the config block `messages`.",
+      "type": "object",
       "properties": {
         "texts": {
+          "description": "Keyed by catalog key name (`stratum-lint messages` lists them): overrides the built-in template, with the same `{placeholders}`.",
+          "default": {},
+          "type": "object",
           "additionalProperties": {
             "type": "string"
-          },
-          "default": {},
-          "description": "Keyed by catalog key name (`stratum-lint messages` lists them): overrides the built-in template, with the same `{placeholders}`.",
-          "type": "object"
+          }
         },
         "titles": {
+          "description": "Keyed by rule slug: printed as `<title>. ` before every message of the rule.",
+          "default": {},
+          "type": "object",
           "additionalProperties": {
             "type": "string"
-          },
-          "default": {},
-          "description": "Keyed by rule slug: printed as `<title>. ` before every message of the rule.",
-          "type": "object"
+          }
         }
       },
-      "type": "object"
+      "additionalProperties": false
     },
     "OverrideBlock": {
-      "additionalProperties": false,
-      "properties": {
-        "files": {
-          "description": "Globs matched against forward-slash paths relative to the project root.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "rules": {
-          "additionalProperties": {
-            "$ref": "#/definitions/OverrideRule"
-          },
-          "default": {},
-          "type": "object"
-        }
-      },
+      "type": "object",
       "required": [
         "files"
       ],
-      "type": "object"
+      "properties": {
+        "files": {
+          "description": "Globs matched against forward-slash paths relative to the project root.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rules": {
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/OverrideRule"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "OverrideRule": {
-      "additionalProperties": false,
       "description": "Severity only: options and scripts come from the base `rules` entry.",
+      "type": "object",
+      "required": [
+        "severity"
+      ],
       "properties": {
         "severity": {
           "$ref": "#/definitions/Severity"
         }
       },
-      "required": [
-        "severity"
-      ],
-      "type": "object"
+      "additionalProperties": false
     },
     "ProjectConfig": {
-      "additionalProperties": false,
+      "type": "object",
       "properties": {
         "entry_points": {
-          "default": [],
           "description": "Globs relative to the project root of the files the program starts from: the roots of reachability for `stratum/unused-exports` and `stratum/unreachable-modules`. Required when either rule is on; each glob must match a source file that `ignore` does not ignore, a module or a file outside every layer (read for its imports only). A child list replaces the `extends` parent's list.",
+          "default": [],
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
         },
         "extends": {
-          "default": null,
           "description": "A config file path relative to this file, or a built-in preset: `stratum:recommended`, `stratum:fsd`.",
-          "type": [
-            "string",
-            "null"
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Extends"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "ignore": {
-          "default": [],
           "description": "Globs relative to the project root, on top of the built-in defaults (`node_modules`, `dist`, `out`, `build`, `coverage`, `.git`, `*.d.ts`). Matching files and directories are never walked or parsed; imports of them make no edge. `!glob` un-ignores; the last matching glob wins. Appended after the `extends` parent's list.",
+          "default": [],
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
         }
       },
-      "type": "object"
+      "additionalProperties": false
     },
     "RuleConfig": {
-      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "severity"
+      ],
       "properties": {
         "options": {
-          "default": null,
-          "description": "Rule-specific, validated against the rule when the config loads: unknown keys are errors."
+          "description": "Rule-specific, validated against the rule when the config loads: unknown keys are errors.",
+          "default": null
         },
         "script": {
-          "default": null,
           "description": "A `.rhai` script relative to the project root that implements this slug as a plugin rule.",
+          "default": null,
           "type": [
             "string",
             "null"
@@ -283,25 +416,23 @@
           "$ref": "#/definitions/Severity"
         }
       },
-      "required": [
-        "severity"
-      ],
-      "type": "object"
+      "additionalProperties": false
     },
     "Severity": {
+      "type": "string",
       "enum": [
         "off",
         "info",
         "warning",
         "error"
-      ],
-      "type": "string"
+      ]
     },
     "Structure": {
-      "additionalProperties": false,
       "description": "Names that shape containers. Each list matches whole path components, never substrings.",
+      "type": "object",
       "properties": {
         "entries": {
+          "description": "Exact file names. A folder holding one is a container, and that file is its only import target from outside.",
           "default": [
             "index.ts",
             "index.tsx",
@@ -309,43 +440,46 @@
             "index.jsx",
             "index.vue"
           ],
-          "description": "Exact file names. A folder holding one is a container, and that file is its only import target from outside.",
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
         },
         "private": {
-          "default": [],
           "description": "Private-zone folder names: visible only inside their parent folder's subtree.",
+          "default": [],
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
         },
         "segments": {
-          "default": [],
           "description": "Folder names that group a container's files by purpose. A segment folder is never a container.",
+          "default": [],
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
         }
       },
-      "type": "object"
+      "additionalProperties": false
     },
     "SystemConfig": {
-      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id"
+      ],
       "properties": {
         "calls": {
-          "default": [],
           "description": "How a call in this project names a contract of this system.",
+          "default": [],
+          "type": "array",
           "items": {
             "$ref": "#/definitions/CallMatcher"
-          },
-          "type": "array"
+          }
         },
         "contracts": {
+          "default": null,
           "anyOf": [
             {
               "$ref": "#/definitions/ContractSource"
@@ -353,8 +487,7 @@
             {
               "type": "null"
             }
-          ],
-          "default": null
+          ]
         },
         "description": {
           "default": null,
@@ -364,8 +497,8 @@
           ]
         },
         "external": {
-          "default": false,
           "description": "Outside the product: external infrastructure such as a database or a device. Not with `self`.",
+          "default": false,
           "type": "boolean"
         },
         "id": {
@@ -373,54 +506,54 @@
           "type": "string"
         },
         "name": {
-          "default": null,
           "description": "Shown instead of the id; defaults to the id.",
+          "default": null,
           "type": [
             "string",
             "null"
           ]
         },
         "root": {
-          "default": null,
           "description": "Directory relative to the project root where `contracts` are read from.",
+          "default": null,
           "type": [
             "string",
             "null"
           ]
         },
         "self": {
-          "default": false,
           "description": "The system this project is: its modules are the callers. Exactly one system has it.",
+          "default": false,
           "type": "boolean"
         },
         "uses": {
-          "default": [],
           "description": "Declared relations from this system to other systems.",
+          "default": [],
+          "type": "array",
           "items": {
             "$ref": "#/definitions/UseConfig"
-          },
-          "type": "array"
+          }
         },
         "via": {
-          "default": [],
           "description": "Globs relative to the project root of the modules that talk to this system without contract calls, such as a connection driver. Not with `self`.",
+          "default": [],
+          "type": "array",
           "items": {
             "type": "string"
-          },
-          "type": "array"
+          }
         }
       },
-      "required": [
-        "id"
-      ],
-      "type": "object"
+      "additionalProperties": false
     },
     "UseConfig": {
-      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "to"
+      ],
       "properties": {
         "label": {
-          "default": null,
           "description": "What the relation does, such as `reads signals`.",
+          "default": null,
           "type": [
             "string",
             "null"
@@ -431,120 +564,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "to"
-      ],
-      "type": "object"
+      "additionalProperties": false
     }
-  },
-  "description": "The whole `stratum.config.jsonc` document.",
-  "properties": {
-    "$schema": {
-      "type": "string"
-    },
-    "actors": {
-      "default": [],
-      "description": "The roles of the people who use the systems, drawn above them on the System level. Needs `systems`. A child list replaces the `extends` parent's list.",
-      "items": {
-        "$ref": "#/definitions/ActorConfig"
-      },
-      "type": "array"
-    },
-    "features": {
-      "additionalProperties": {
-        "$ref": "#/definitions/FeatureConfig"
-      },
-      "default": {},
-      "description": "Keyed by feature id (`^[\\w.-]+$`). A feature is its `entry` modules plus every module they reach by static imports, type-only imports included. Without it, every folder or file directly in the first layer with `slices: true` is a feature, a folder a nested layer claims included. A child map replaces the `extends` parent's map.",
-      "propertyNames": {
-        "pattern": "^[\\w.-]+$"
-      },
-      "type": "object"
-    },
-    "layers": {
-      "default": [],
-      "description": "Merged with the `extends` parent by `id`: a child entry overrides the parent entry field by field.",
-      "items": {
-        "$ref": "#/definitions/LayerConfig"
-      },
-      "type": "array"
-    },
-    "messages": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/Messages"
-        }
-      ],
-      "default": {
-        "texts": {},
-        "titles": {}
-      },
-      "description": "A project's own wording for `lint` output, overriding the built-in text: `titles` by rule slug, `texts` by catalog key (`stratum-lint messages` lists both). Display only: the baseline and Code Quality fingerprints stay keyed on the built-in text. Merged with the `extends` parent key by key."
-    },
-    "overrides": {
-      "default": [],
-      "description": "Appended after the `extends` parent's overrides; the last matching block wins per rule.",
-      "items": {
-        "$ref": "#/definitions/OverrideBlock"
-      },
-      "type": "array"
-    },
-    "project": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/ProjectConfig"
-        }
-      ],
-      "default": {
-        "entry_points": [],
-        "extends": null,
-        "ignore": []
-      }
-    },
-    "rules": {
-      "additionalProperties": {
-        "$ref": "#/definitions/RuleConfig"
-      },
-      "default": {},
-      "description": "Keyed by rule slug. Merged with the `extends` parent by slug, field by field.",
-      "type": "object"
-    },
-    "structure": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/Structure"
-        }
-      ],
-      "default": {
-        "entries": [
-          "index.ts",
-          "index.tsx",
-          "index.js",
-          "index.jsx",
-          "index.vue"
-        ],
-        "private": [],
-        "segments": []
-      },
-      "description": "Merged with the `extends` parent field by field; a child list replaces the parent's list."
-    },
-    "systems": {
-      "default": [],
-      "description": "The systems this project talks to, and this project itself as the one with `self`. A child list replaces the `extends` parent's list.",
-      "items": {
-        "$ref": "#/definitions/SystemConfig"
-      },
-      "type": "array"
-    },
-    "version": {
-      "format": "uint32",
-      "minimum": 0.0,
-      "type": "integer"
-    }
-  },
-  "required": [
-    "version"
-  ],
-  "title": "Config",
-  "type": "object"
+  }
 }

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use oxc_ast::ast::{
-    Declaration, ExportDefaultDeclarationKind, Expression, ModuleDeclaration, Program,
+    Declaration, ExportDefaultDeclarationKind, Expression, ModuleDeclaration, Program, TSType,
 };
 use oxc_ast::syntax_directed_operations::BoundNames;
 use oxc_span::Span;
@@ -30,8 +30,9 @@ pub(crate) fn top_level_exports(program: &Program<'_>, imports: &[RawImport]) ->
                         Declaration::TSTypeAliasDeclaration(_)
                             | Declaration::TSInterfaceDeclaration(_)
                     );
+                    let members = declaration_members(declaration);
                     declared_names(declaration, &mut |name| {
-                        exports.add(name, type_only, at, ExportOrigin::Local);
+                        exports.add(name, type_only, at, ExportOrigin::Local, members);
                     });
                 }
                 let reexport = export.source.as_ref().and_then(|_| import_of(export.span));
@@ -50,26 +51,18 @@ pub(crate) fn top_level_exports(program: &Program<'_>, imports: &[RawImport]) ->
                         export.export_kind.is_type() || spec.export_kind.is_type(),
                         span(spec.span),
                         origin,
+                        None,
                     );
                 }
             }
             ModuleDeclaration::ExportDefaultDeclaration(export) => {
-                let type_only = matches!(
-                    export.declaration,
-                    ExportDefaultDeclarationKind::TSInterfaceDeclaration(_)
-                );
-                let binding = match &export.declaration {
-                    ExportDefaultDeclarationKind::FunctionDeclaration(f) => f.id.as_ref(),
-                    ExportDefaultDeclarationKind::ClassDeclaration(c) => c.id.as_ref(),
-                    _ => None,
-                }
-                .map(|id| id.name.to_string())
-                .or_else(|| identifier(export.declaration.as_expression()));
+                let (type_only, members, binding) = default_export_info(&export.declaration);
                 exports.add(
                     "default".to_owned(),
                     type_only,
                     span(export.span),
                     local_origin("default", binding),
+                    members,
                 );
             }
             ModuleDeclaration::TSExportAssignment(export) => exports.add(
@@ -77,6 +70,7 @@ pub(crate) fn top_level_exports(program: &Program<'_>, imports: &[RawImport]) ->
                 false,
                 span(export.span),
                 local_origin("default", identifier(Some(&export.expression))),
+                None,
             ),
             ModuleDeclaration::ExportAllDeclaration(all) => {
                 let Some(import) = import_of(all.span) else {
@@ -91,6 +85,7 @@ pub(crate) fn top_level_exports(program: &Program<'_>, imports: &[RawImport]) ->
                             import,
                             imported: "*".to_owned(),
                         },
+                        None,
                     ),
                     None => exports.raw.stars.push(import),
                 }
@@ -101,6 +96,29 @@ pub(crate) fn top_level_exports(program: &Program<'_>, imports: &[RawImport]) ->
     }
     exports.raw.reexports_only = reexports_only(program);
     exports.raw
+}
+
+fn default_export_info(
+    declaration: &ExportDefaultDeclarationKind<'_>,
+) -> (bool, Option<u32>, Option<String>) {
+    let type_only = matches!(
+        declaration,
+        ExportDefaultDeclarationKind::TSInterfaceDeclaration(_)
+    );
+    let members = match declaration {
+        ExportDefaultDeclarationKind::TSInterfaceDeclaration(d) => {
+            u32::try_from(d.body.body.len()).ok()
+        }
+        _ => None,
+    };
+    let binding = match declaration {
+        ExportDefaultDeclarationKind::FunctionDeclaration(f) => f.id.as_ref(),
+        ExportDefaultDeclarationKind::ClassDeclaration(c) => c.id.as_ref(),
+        _ => None,
+    }
+    .map(|id| id.name.to_string())
+    .or_else(|| identifier(declaration.as_expression()));
+    (type_only, members, binding)
 }
 
 fn local_origin(exported: &str, binding: Option<String>) -> ExportOrigin {
@@ -159,9 +177,20 @@ struct Exports {
 }
 
 impl Exports {
-    fn add(&mut self, name: String, type_only: bool, span: SourceSpan, origin: ExportOrigin) {
+    fn add(
+        &mut self,
+        name: String,
+        type_only: bool,
+        span: SourceSpan,
+        origin: ExportOrigin,
+        members: Option<u32>,
+    ) {
         if let Some(&first) = self.by_name.get(&name) {
             self.raw.decls[first].type_only &= type_only;
+            if let Some(count) = members {
+                self.raw.decls[first].members =
+                    Some(self.raw.decls[first].members.unwrap_or(0).max(count));
+            }
             return;
         }
         self.by_name.insert(name.clone(), self.raw.decls.len());
@@ -170,7 +199,35 @@ impl Exports {
             type_only,
             span,
             origin,
+            members,
         });
+    }
+}
+
+fn declaration_members(declaration: &Declaration<'_>) -> Option<u32> {
+    match declaration {
+        Declaration::TSInterfaceDeclaration(d) => u32::try_from(d.body.body.len()).ok(),
+        Declaration::TSTypeAliasDeclaration(d) => count_type_members(&d.type_annotation),
+        _ => None,
+    }
+}
+
+fn count_type_members(ty: &TSType<'_>) -> Option<u32> {
+    match ty {
+        TSType::TSTypeLiteral(lit) => u32::try_from(lit.members.len()).ok(),
+        TSType::TSIntersectionType(intersection) => {
+            let mut total = 0u32;
+            let mut saw_literal = false;
+            for part in &intersection.types {
+                if let Some(n) = count_type_members(part) {
+                    saw_literal = true;
+                    total = total.saturating_add(n);
+                }
+            }
+            saw_literal.then_some(total)
+        }
+        TSType::TSParenthesizedType(inner) => count_type_members(&inner.type_annotation),
+        _ => None,
     }
 }
 
@@ -308,5 +365,33 @@ mod tests {
         assert_eq!(origin("const a = 1; export { a as b };"), alias("a"));
         assert_eq!(origin("export default () => 1;"), ExportOrigin::Local);
         assert_eq!(origin("const a = 1; export { a };"), ExportOrigin::Local);
+    }
+
+    #[test]
+    fn counts_members_for_exported_interfaces_and_object_type_aliases() {
+        let e = ts(r"
+            export interface Model { a: string; b: number; c(): void; }
+            export type Alias = { x: number; y: number };
+            export type Merged = Base & { extra: boolean; flag: string };
+            export type Scalar = string;
+            export const value = 1;
+            export default interface DefaultShape { p: string; q: string; }
+        ");
+        let members: Vec<_> = e
+            .decls
+            .iter()
+            .map(|d| (d.name.as_str(), d.members))
+            .collect();
+        assert_eq!(
+            members,
+            [
+                ("Model", Some(3)),
+                ("Alias", Some(2)),
+                ("Merged", Some(2)),
+                ("Scalar", None),
+                ("value", None),
+                ("default", Some(2)),
+            ]
+        );
     }
 }

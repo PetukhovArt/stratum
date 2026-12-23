@@ -94,6 +94,7 @@ mod tests {
                         type_only: false,
                         location: SourceLocation { line: 1, column: 1 },
                         origin: ExportOrigin::Local,
+                        members: None,
                     })
                     .collect(),
                 ..Exports::default()

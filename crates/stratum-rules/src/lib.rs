@@ -21,7 +21,12 @@ pub use builtin::composer_scope::ComposerScope;
 pub use builtin::container_breadth::ContainerBreadth;
 pub use builtin::deep_module::DeepModule;
 pub use builtin::depth_ratio::DepthRatio;
+pub use builtin::frozen_zone::{
+    DEFAULT_MESSAGE as FROZEN_ZONE_DEFAULT_MESSAGE, FROZEN_ZONE_SLUG, FrozenZone, FrozenZoneHit,
+    FrozenZoneOptions,
+};
 pub use builtin::import_policy::{ImportPolicy, ImportPolicyOptions};
+pub use builtin::interface_breadth::{InterfaceBreadth, InterfaceBreadthOptions};
 pub use builtin::miller_limit::MillerLimit;
 pub use builtin::missing_entry::MissingEntry;
 pub use builtin::module_docs::ModuleDocs;
@@ -60,11 +65,12 @@ pub use registry::{DynRule, DynRuleAdapter, RuleRegistry};
 pub use runner::{run_all, run_all_with_registry};
 
 pub use ids::{
-    CO_CHANGE, COMPOSER_SCOPE, CONTAINER_BREADTH, DEEP_MODULE, DEPTH_RATIO, IMPORT_POLICY,
-    MILLER_LIMIT, MISSING_ENTRY, MODULE_DOCS, NAMING, NO_BARREL, NO_CIRCULAR_DEPS,
-    NO_CROSS_LAYER_IMPORT, PROMOTION_PRESSURE, PUBLIC_API, PURITY, REACHABILITY_POLICY,
-    RESTRICTED_CALLS, SIBLING_ISOLATION, SLICE_FAN_IN, STAGE_MIXING, SUPPRESSION, UNCLAIMED_FOLDER,
-    UNREACHABLE_MODULES, UNUSED_DEPENDENCIES, UNUSED_EXPORTS, VISIBILITY_SCOPE, ZONE_BREADTH,
+    CO_CHANGE, COMPOSER_SCOPE, CONTAINER_BREADTH, DEEP_MODULE, DEPTH_RATIO, FROZEN_ZONE,
+    IMPORT_POLICY, INTERFACE_BREADTH, MILLER_LIMIT, MISSING_ENTRY, MODULE_DOCS, NAMING, NO_BARREL,
+    NO_CIRCULAR_DEPS, NO_CROSS_LAYER_IMPORT, PROMOTION_PRESSURE, PUBLIC_API, PURITY,
+    REACHABILITY_POLICY, RESTRICTED_CALLS, SIBLING_ISOLATION, SLICE_FAN_IN, STAGE_MIXING,
+    SUPPRESSION, UNCLAIMED_FOLDER, UNREACHABLE_MODULES, UNUSED_DEPENDENCIES, UNUSED_EXPORTS,
+    VISIBILITY_SCOPE, ZONE_BREADTH,
 };
 pub use rule::{EmptyOptions, Rule};
 pub use scope::{ProjectScope, RuleScope};

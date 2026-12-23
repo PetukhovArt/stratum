@@ -234,6 +234,7 @@ mod tests {
                         type_only: false,
                         location: AT,
                         origin: ExportOrigin::Local,
+                        members: None,
                     })
                     .collect(),
                 stars,

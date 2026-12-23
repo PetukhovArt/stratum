@@ -24,6 +24,7 @@ fn bench_build_tiny_ts(c: &mut Criterion) {
                 path: PathBuf::from("src/app"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
             Layer {
                 id: LayerId::new(1),
@@ -31,6 +32,7 @@ fn bench_build_tiny_ts(c: &mut Criterion) {
                 path: PathBuf::from("src/features"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
             Layer {
                 id: LayerId::new(2),
@@ -38,6 +40,7 @@ fn bench_build_tiny_ts(c: &mut Criterion) {
                 path: PathBuf::from("src/entities"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
             Layer {
                 id: LayerId::new(3),
@@ -45,6 +48,7 @@ fn bench_build_tiny_ts(c: &mut Criterion) {
                 path: PathBuf::from("src/shared"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
         ],
         tracked_calls: stratum_graph::TrackedCalls::default(),

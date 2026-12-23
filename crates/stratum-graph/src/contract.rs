@@ -126,6 +126,7 @@ mod tests {
             type_only: false,
             location: at(line),
             origin: ExportOrigin::Local,
+            members: None,
         }
     }
 
@@ -138,6 +139,7 @@ mod tests {
                 import,
                 imported: imported.to_owned(),
             },
+            members: None,
         }
     }
 

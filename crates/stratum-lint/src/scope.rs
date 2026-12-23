@@ -11,6 +11,7 @@ pub struct Scope {
     files: BTreeSet<String>,
     /// The `--changed` paths alone, without `--files`; `None` without `--changed`.
     changed: Option<Vec<String>>,
+    added: Option<Vec<String>>,
 }
 
 impl Scope {
@@ -35,13 +36,18 @@ impl Scope {
                     })
             })
             .collect::<miette::Result<_>>()?;
-        let changed = changed
-            .map(|reference| git::changed_files(root_abs, reference))
-            .transpose()?;
+        let (changed, added) = match changed {
+            Some(reference) => (
+                Some(git::changed_files(root_abs, reference)?),
+                Some(git::added_files(root_abs, reference)?),
+            ),
+            None => (None, None),
+        };
         set.extend(changed.iter().flatten().cloned());
         Ok(Some(Self {
             files: set,
             changed,
+            added,
         }))
     }
 
@@ -49,6 +55,11 @@ impl Scope {
     #[must_use]
     pub fn changed(&self) -> Option<&[String]> {
         self.changed.as_deref()
+    }
+
+    #[must_use]
+    pub fn added(&self) -> Option<&[String]> {
+        self.added.as_deref()
     }
 
     #[must_use]

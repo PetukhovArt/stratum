@@ -13,6 +13,17 @@ pub fn changed_files(root: &Utf8Path, reference: &str) -> miette::Result<Vec<Str
         .collect())
 }
 
+pub fn added_files(root: &Utf8Path, reference: &str) -> miette::Result<Vec<String>> {
+    if reference == "HEAD" {
+        return added_since_head(root);
+    }
+    Ok(changes(root, reference)?
+        .into_iter()
+        .filter(|change| change.absent_at_reference)
+        .map(|change| change.path)
+        .collect())
+}
+
 struct Change {
     path: String,
     absent_at_reference: bool,
@@ -84,6 +95,50 @@ fn changed_since_head(root: &Utf8Path) -> miette::Result<Vec<String>> {
     Ok(status_paths(&lines(&status?))
         .filter_map(|path| path.strip_prefix(prefix.as_str()).map(str::to_owned))
         .collect())
+}
+
+fn added_since_head(root: &Utf8Path) -> miette::Result<Vec<String>> {
+    let (head, status) = std::thread::scope(|s| {
+        let head = s.spawn(|| {
+            git(root)
+                .args(["rev-parse", "--show-prefix", "--verify", "--quiet"])
+                .arg(commit("HEAD"))
+                .output()
+                .map_err(spawn_error)
+        });
+        let status = run(
+            root,
+            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        );
+        (joined(head), status)
+    });
+    let head = head?;
+    if !head.status.success() {
+        return verify(root, "HEAD").map(|()| Vec::new());
+    }
+    let prefix = String::from_utf8_lossy(&head.stdout)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    let entries = lines(&status?);
+    let mut source_next = false;
+    let mut out = Vec::new();
+    for entry in &entries {
+        if std::mem::take(&mut source_next) {
+            continue;
+        }
+        let (Some(code), Some(path)) = (entry.get(..2), entry.get(3..)) else {
+            continue;
+        };
+        source_next = code.contains(['R', 'C']);
+        if code.starts_with('A') || code == "??" || code.starts_with('R') || code.starts_with('C') {
+            if let Some(rel) = path.strip_prefix(prefix.as_str()) {
+                out.push(rel.to_owned());
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// With `-z`, a rename or copy entry `XY to` is followed by a bare `from` entry (git-status docs).

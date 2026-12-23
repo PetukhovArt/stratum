@@ -43,6 +43,22 @@ impl std::fmt::Debug for BoundJudge {
     }
 }
 
+pub(crate) fn is_type_only_edge(graph: &CompoundGraph, from: ModuleId, to: ModuleId) -> bool {
+    let Some(module) = graph.modules.get(&from) else {
+        return false;
+    };
+    let mut saw = false;
+    for imp in &module.imports {
+        if imp.target == Some(to) {
+            if !imp.type_only {
+                return false;
+            }
+            saw = true;
+        }
+    }
+    saw
+}
+
 pub(crate) fn edge_violations(
     graph: &CompoundGraph,
     scope: ModuleId,

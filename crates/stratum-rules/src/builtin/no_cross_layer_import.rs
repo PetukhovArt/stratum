@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use stratum_core::text::{Key, Text};
 use stratum_core::{
     ids::{LayerId, ModuleId, RuleId},
@@ -7,16 +8,23 @@ use stratum_core::{
 };
 use stratum_graph::CompoundGraph;
 
-use crate::builtin::edge::{EdgeJudge, Finding, edge_violations};
+use crate::builtin::edge::{EdgeJudge, Finding, edge_violations, is_type_only_edge};
 use crate::ids::NO_CROSS_LAYER_IMPORT;
-use crate::rule::{EmptyOptions, Rule};
+use crate::rule::Rule;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NoCrossLayerImport;
 
+#[derive(Debug, Default, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NoCrossLayerImportOptions {
+    #[serde(default)]
+    pub ignore_type_only: bool,
+}
+
 impl Rule for NoCrossLayerImport {
     type Scope = ModuleId;
-    type Options = EmptyOptions;
+    type Options = NoCrossLayerImportOptions;
 
     fn id(&self) -> RuleId {
         NO_CROSS_LAYER_IMPORT
@@ -28,19 +36,21 @@ impl Rule for NoCrossLayerImport {
         Severity::Error
     }
 
-    fn edge_judge(&self) -> Option<EdgeJudge<EmptyOptions>> {
-        Some(EdgeJudge(|graph, from, to, _| judge(graph, from, to)))
+    fn edge_judge(&self) -> Option<EdgeJudge<NoCrossLayerImportOptions>> {
+        Some(EdgeJudge(|graph, from, to, options| {
+            judge(graph, from, to, *options)
+        }))
     }
 
     fn check(
         &self,
         graph: &CompoundGraph,
         scope: ModuleId,
-        _options: &EmptyOptions,
+        options: &NoCrossLayerImportOptions,
         severity: Severity,
     ) -> Vec<Violation> {
         edge_violations(graph, scope, self.id(), severity, |to| {
-            judge(graph, scope, to)
+            judge(graph, scope, to, *options)
         })
     }
 }
@@ -49,7 +59,15 @@ pub(crate) fn may_import(from: &Layer, to: LayerId) -> bool {
     from.id == to || from.depends_on.contains(&to)
 }
 
-pub(crate) fn judge(graph: &CompoundGraph, from: ModuleId, to: ModuleId) -> Option<Finding> {
+pub(crate) fn judge(
+    graph: &CompoundGraph,
+    from: ModuleId,
+    to: ModuleId,
+    options: NoCrossLayerImportOptions,
+) -> Option<Finding> {
+    if options.ignore_type_only && is_type_only_edge(graph, from, to) {
+        return None;
+    }
     let from_layer = graph.layers.get(&graph.modules.get(&from)?.layer)?;
     let to_layer = graph.modules.get(&to)?.layer;
     if may_import(from_layer, to_layer) {
@@ -82,7 +100,8 @@ mod tests {
         edge::EdgeKind,
         ids::{ContainerId, LayerId},
         purity::Purity,
-        types::{Layer, Module},
+        types::{Bindings, Import, Layer, Module},
+        violation::SourceLocation,
         visibility::VisibilityScope,
     };
 
@@ -117,6 +136,7 @@ mod tests {
                     path: PathBuf::from(format!("src/{name}")),
                     depends_on: deps.iter().map(|i| LayerId::new(*i)).collect(),
                     slices: false,
+                    enforce_entry: false,
                 },
             );
         }
@@ -143,7 +163,12 @@ mod tests {
             ],
             &[(10, 20)],
         );
-        let viols = NoCrossLayerImport.check(&g, ModuleId::new(10), &EmptyOptions, Severity::Error);
+        let viols = NoCrossLayerImport.check(
+            &g,
+            ModuleId::new(10),
+            &NoCrossLayerImportOptions::default(),
+            Severity::Error,
+        );
         assert!(viols.is_empty());
     }
 
@@ -157,10 +182,70 @@ mod tests {
             ],
             &[(20, 10)],
         );
-        let viols = NoCrossLayerImport.check(&g, ModuleId::new(20), &EmptyOptions, Severity::Error);
+        let viols = NoCrossLayerImport.check(
+            &g,
+            ModuleId::new(20),
+            &NoCrossLayerImportOptions::default(),
+            Severity::Error,
+        );
         assert_eq!(viols.len(), 1);
         assert_eq!(viols[0].rule, NO_CROSS_LAYER_IMPORT);
         assert_eq!(viols[0].modules, vec![ModuleId::new(20), ModuleId::new(10)]);
+    }
+
+    #[test]
+    fn ignore_type_only_skips_pure_type_edges_but_flags_mixed_edges() {
+        let mut type_only = module(20, 2, "src/shared/http.ts");
+        type_only.imports.push(Import {
+            specifier: "../features/cart".into(),
+            location: SourceLocation { line: 1, column: 1 },
+            kind: EdgeKind::Static,
+            type_only: true,
+            bindings: Bindings::None,
+            target: Some(ModuleId::new(10)),
+        });
+        let g = build_graph(
+            &[(1, "features", vec![2]), (2, "shared", vec![])],
+            vec![module(10, 1, "src/features/cart.ts"), type_only],
+            &[(20, 10)],
+        );
+        let opts = NoCrossLayerImportOptions {
+            ignore_type_only: true,
+        };
+        assert!(
+            NoCrossLayerImport
+                .check(&g, ModuleId::new(20), &opts, Severity::Error)
+                .is_empty()
+        );
+
+        let mut mixed = module(21, 2, "src/shared/mixed.ts");
+        mixed.imports.push(Import {
+            specifier: "../features/cart".into(),
+            location: SourceLocation { line: 1, column: 1 },
+            kind: EdgeKind::Static,
+            type_only: true,
+            bindings: Bindings::None,
+            target: Some(ModuleId::new(10)),
+        });
+        mixed.imports.push(Import {
+            specifier: "../features/cart".into(),
+            location: SourceLocation { line: 2, column: 1 },
+            kind: EdgeKind::Static,
+            type_only: false,
+            bindings: Bindings::None,
+            target: Some(ModuleId::new(10)),
+        });
+        let g2 = build_graph(
+            &[(1, "features", vec![2]), (2, "shared", vec![])],
+            vec![module(10, 1, "src/features/cart.ts"), mixed],
+            &[(21, 10)],
+        );
+        assert_eq!(
+            NoCrossLayerImport
+                .check(&g2, ModuleId::new(21), &opts, Severity::Error)
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -173,7 +258,12 @@ mod tests {
             ],
             &[(10, 11)],
         );
-        let viols = NoCrossLayerImport.check(&g, ModuleId::new(10), &EmptyOptions, Severity::Error);
+        let viols = NoCrossLayerImport.check(
+            &g,
+            ModuleId::new(10),
+            &NoCrossLayerImportOptions::default(),
+            Severity::Error,
+        );
         assert!(viols.is_empty());
     }
 }
