@@ -182,16 +182,17 @@ impl RuleRegistry {
         use crate::builtin::{
             co_change::CoChange, composer_scope::ComposerScope,
             container_breadth::ContainerBreadth, deep_module::DeepModule, depth_ratio::DepthRatio,
-            import_policy::ImportPolicy, miller_limit::MillerLimit, missing_entry::MissingEntry,
-            module_docs::ModuleDocs, naming::Naming, no_barrel::NoBarrel,
-            no_circular_deps::NoCircularDeps, no_cross_layer_import::NoCrossLayerImport,
-            promotion_pressure::PromotionPressure, public_api::PublicApi, purity::PurityRule,
-            reachability_policy::ReachabilityPolicy, restricted_calls::RestrictedCalls,
-            sibling_isolation::SiblingIsolation, slice_fan_in::SliceFanIn,
-            stage_mixing::StageMixing, suppression::Suppression, unclaimed_folder::UnclaimedFolder,
-            unreachable_modules::UnreachableModules, unused_dependencies::UnusedDependencies,
-            unused_exports::UnusedExports, visibility_scope::VisibilityScope,
-            zone_breadth::ZoneBreadth,
+            frozen_zone::FrozenZone, import_policy::ImportPolicy,
+            interface_breadth::InterfaceBreadth, miller_limit::MillerLimit,
+            missing_entry::MissingEntry, module_docs::ModuleDocs, naming::Naming,
+            no_barrel::NoBarrel, no_circular_deps::NoCircularDeps,
+            no_cross_layer_import::NoCrossLayerImport, promotion_pressure::PromotionPressure,
+            public_api::PublicApi, purity::PurityRule, reachability_policy::ReachabilityPolicy,
+            restricted_calls::RestrictedCalls, sibling_isolation::SiblingIsolation,
+            slice_fan_in::SliceFanIn, stage_mixing::StageMixing, suppression::Suppression,
+            unclaimed_folder::UnclaimedFolder, unreachable_modules::UnreachableModules,
+            unused_dependencies::UnusedDependencies, unused_exports::UnusedExports,
+            visibility_scope::VisibilityScope, zone_breadth::ZoneBreadth,
         };
         let mut r = Self::new();
         r.register(NoCrossLayerImport);
@@ -222,6 +223,8 @@ impl RuleRegistry {
         r.register(ReachabilityPolicy);
         r.register(CoChange);
         r.register(UnclaimedFolder);
+        r.register(FrozenZone);
+        r.register(InterfaceBreadth);
         r
     }
 }

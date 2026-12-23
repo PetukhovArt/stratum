@@ -45,6 +45,8 @@ pub struct RawExportDecl {
     pub span: SourceSpan,
     /// `Reexport::import` indexes [`ExtractedData::imports`].
     pub origin: ExportOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

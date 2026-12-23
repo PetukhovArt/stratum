@@ -43,6 +43,7 @@ impl Project {
                 path: PathBuf::from("src"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             }],
             structure: stratum_core::structure::Structure::default(),
             tracked_calls: stratum_graph::TrackedCalls::default(),

@@ -397,6 +397,7 @@ mod tests {
                 path: PathBuf::from(path),
                 depends_on: vec![],
                 slices,
+                enforce_entry: false,
             };
             let layers = [
                 layer(0, "src/entities", true),

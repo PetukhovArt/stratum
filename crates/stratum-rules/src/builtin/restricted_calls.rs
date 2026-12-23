@@ -175,6 +175,7 @@ mod tests {
                 path: PathBuf::from("src"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
         );
         for (i, path) in paths.iter().enumerate() {

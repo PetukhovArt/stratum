@@ -14,7 +14,9 @@ pub fn builtin(slug: &str) -> Option<RuleDoc> {
             "A module may import only from its own layer and from the layers listed in its layer's `depends_on`.",
             "Layers fix the direction of dependencies; one import outside `depends_on` couples a layer to code it must not know, and the layering stops holding.",
             "Move the imported code into a layer the importer may reach (usually a lower one such as shared), pass it in from above instead of importing it, or add the target layer to `depends_on` if the dependency is intended.",
-            &[],
+            &[
+                "ignore_type_only: ignore type-only imports: `import type`, `export type ... from`, or every imported name marked `type` (false)",
+            ],
         ),
         "stratum/no-circular-deps" => (
             "Reports every import cycle: two or more modules that reach each other through imports, or a module importing itself. One finding per cycle, at its anchor (the member with the smallest project-relative path), on the line of the anchor's first import into the cycle. The message gives the number of modules and about how many imports close the cycle; the fix names up to three imports to break, best first, each with how many modules breaking it frees from the cycle. The finding's modules start with the endpoints of those imports. With an `ignore_*` option, a module's imports of another all of which the option ignores do not count toward any cycle.",
@@ -56,7 +58,7 @@ pub fn builtin(slug: &str) -> Option<RuleDoc> {
             &["max_fan_in: max distinct importing slices per slice (5)"],
         ),
         "stratum/public-api" => (
-            "An import from outside a container (a slice, sub-unit or nested container; layers are exempt) must target that container's entry file (`structure.entries`, e.g. `index.ts`). The outermost container that holds the target but not the importer is checked. When that container has no entry file, the message says so.",
+            "An import from outside a container (a slice, sub-unit or nested container; layers are exempt unless `enforce_entry: true`) must target that container's entry file (`structure.entries`, e.g. `index.ts`). The outermost container that holds the target but not the importer is checked. When that container has no entry file, the message says so.",
             "By convention the outside reaches a unit only through its entry (`index.ts`); a deep import binds the importer to internals, so every internal move becomes a breaking change.",
             "Import from the container's entry, export the needed name from the entry, or add an entry file if the container has none.",
             &[],
@@ -225,6 +227,36 @@ pub fn builtin(slug: &str) -> Option<RuleDoc> {
                 "message: text of the violation; the files and globs are appended (\"Files that change together changed alone\")",
                 "fix: what to change; replaces the rule's generic fix in the finding (none)",
             ],
+        ),
+        _ => return extra_builtin(slug),
+    };
+    Some(RuleDoc {
+        summary: summary.into(),
+        why: why.into(),
+        fix: fix.into(),
+        options: options.iter().map(|o| (*o).to_string()).collect(),
+    })
+}
+
+fn extra_builtin(slug: &str) -> Option<RuleDoc> {
+    let (summary, why, fix, options): (&str, &str, &str, &[&str]) = match slug {
+        "stratum/frozen-zone" => (
+            "A diff-mode rule: reports every newly added or untracked file matching a policy's `paths` and not its `allow`. Runs in `lint --changed[=REF]` and `diff --base REF`; plain `lint`, `baseline` and the LSP never run it.",
+            "Legacy folders being phased out should shrink, never grow with new production files.",
+            "Move the new file into a target layer outside the frozen zone, or add `stratum-ignore stratum/frozen-zone -- <reason>` to the file.",
+            &[
+                "options: a list of policies, e.g. [{ \"paths\": [\"src/legacy/**\"], \"allow\": [\"**/*.test.ts\"] }]",
+                "paths: globs of frozen directories/files (required)",
+                "allow: globs exempt from the freeze ([])",
+                "message: text of the violation (\"New file added to a frozen zone\")",
+                "fix: what to do instead (none)",
+            ],
+        ),
+        "stratum/interface-breadth" => (
+            "Reports exported TypeScript interfaces and object/intersection type aliases declaring more than `max_members` members.",
+            "A single god-interface or wide model type forces every consumer and test to depend on fields it does not need.",
+            "Split the type into focused smaller contracts or narrow the exported surface.",
+            &["max_members: max members in an exported interface or object type alias (15)"],
         ),
         _ => return None,
     };

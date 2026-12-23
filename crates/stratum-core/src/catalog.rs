@@ -113,6 +113,23 @@ catalog! {
         en: "Change a file under `{slice}` matching {require} in the same change, or acknowledge it: `stratum-ignore stratum/co-change -- <reason>` in a comment of `{first}`",
     }
 
+    FrozenZoneDefault {
+        en: "New file added to a frozen zone",
+    }
+    FrozenZone {
+        en: "{message}: `{file}`",
+    }
+    FrozenZoneFix {
+        en: "Move `{file}` out of the frozen zone, or acknowledge it: `stratum-ignore stratum/frozen-zone -- <reason>` in a comment of `{file}`",
+    }
+
+    InterfaceBreadth {
+        en: "Exported type `{name}` declares {count} members (limit {limit})",
+    }
+    InterfaceBreadthFix {
+        en: "Split `{name}` into smaller focused types or move internal fields behind an opaque boundary.",
+    }
+
     SuppressionForbidden {
         en: "Directive `{written}` is forbidden: `stratum/suppression` `forbid` lists `{listed}`.",
     }

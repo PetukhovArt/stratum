@@ -117,6 +117,7 @@ mod tests {
                 path: PathBuf::from("src/shared"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             }],
             structure: stratum_core::structure::Structure::default(),
             tracked_calls,

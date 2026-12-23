@@ -71,11 +71,18 @@ impl EngineInput {
 
     /// [`Self::analyze`] for a run on a diff: `changed` are the paths, relative to the root with
     /// `/`, that differ from the base. Adds the diff-mode `stratum/co-change`.
-    pub fn analyze_changed(&self, changed: &[String]) -> Result<Analysis, ConfigError> {
+    pub fn analyze_changed(
+        &self,
+        changed: &[String],
+        added: &[String],
+    ) -> Result<Analysis, ConfigError> {
         let mut analysis = self.analyze()?;
         analysis
             .findings
             .extend(crate::co_change::findings(self, changed)?);
+        analysis
+            .findings
+            .extend(crate::frozen_zone::findings(self, added)?);
         Ok(analysis)
     }
 
@@ -284,6 +291,7 @@ pub(crate) fn graph_without_entry_points(
                 })
                 .collect(),
             slices: l.slices,
+            enforce_entry: l.enforce_entry,
         })
         .collect();
     let mut tracked_calls = stratum_rules::tracked_calls(config);

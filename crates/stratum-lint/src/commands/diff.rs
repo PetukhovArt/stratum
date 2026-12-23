@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use camino::Utf8Path;
 use stratum_config::Config;
 use stratum_core::types::ContainerKind;
-use stratum_engine::{Drift, co_change};
-use stratum_rules::CoChangeMiss;
+use stratum_engine::{Drift, co_change, frozen_zone};
+use stratum_rules::{CoChangeMiss, FrozenZoneHit};
 
 use crate::commands::lint;
 use crate::git;
@@ -18,7 +18,7 @@ pub fn run(root: &Utf8Path, base: &str, config_path: Option<&Utf8Path>) -> miett
     let report = compute(root, base, &config)?;
     print!("{}", report.markdown());
     Ok(i32::from(
-        !report.drift.is_empty() || !report.co_change.is_empty(),
+        !report.drift.is_empty() || !report.co_change.is_empty() || !report.frozen_zone.is_empty(),
     ))
 }
 
@@ -28,6 +28,7 @@ pub(crate) struct DriftReport<'a> {
     pub drift: Drift,
     /// `stratum/co-change` policies the change breaks.
     pub co_change: Vec<CoChangeMiss>,
+    pub frozen_zone: Vec<FrozenZoneHit>,
     prefix: String,
 }
 
@@ -36,6 +37,7 @@ impl DriftReport<'_> {
         markdown(
             &self.drift,
             &self.co_change,
+            &self.frozen_zone,
             &self.sha,
             self.prefix.trim_end_matches('/'),
             self.base,
@@ -56,11 +58,13 @@ pub(crate) fn compute<'a>(
     let drift =
         stratum_engine::drift(root, base_files, config).map_err(|e| miette::miette!("{e}"))?;
     let changed = git::changed_files(root, base)?;
+    let added = git::added_files(root, base)?;
     Ok(DriftReport {
         base,
         sha,
         drift,
         co_change: co_change::misses(root, config, &changed),
+        frozen_zone: frozen_zone::hits(root, config, &added),
         prefix: git::prefix(root).unwrap_or_default(),
     })
 }
@@ -68,6 +72,7 @@ pub(crate) fn compute<'a>(
 fn markdown(
     drift: &Drift,
     co_changes: &[CoChangeMiss],
+    frozen_hits: &[FrozenZoneHit],
     sha: &str,
     prefix: &str,
     base: &str,
@@ -79,15 +84,9 @@ fn markdown(
             format!("<!-- stratum:drift {prefix} -->")
         },
         format!("### Stratum: architecture drift vs {sha}"),
-        summary(drift, co_changes.len()),
+        summary(drift, co_changes.len(), frozen_hits.len()),
     ];
-    section(
-        &mut lines,
-        "Files that must change together",
-        co_changes
-            .iter()
-            .map(|miss| format!("- {}", co_change::message(miss))),
-    );
+    diff_policy_sections(&mut lines, co_changes, frozen_hits);
     let breaking = drift.breaking_imports();
     section(
         &mut lines,
@@ -168,11 +167,37 @@ fn markdown(
     capped(&lines, base)
 }
 
-fn summary(drift: &Drift, co_changes: usize) -> String {
-    if drift.is_empty() && co_changes == 0 {
+fn diff_policy_sections(
+    lines: &mut Vec<String>,
+    co_changes: &[CoChangeMiss],
+    frozen_hits: &[FrozenZoneHit],
+) {
+    section(
+        lines,
+        "Files added to frozen zones",
+        frozen_hits
+            .iter()
+            .map(|hit| format!("- {}", frozen_zone::message(hit))),
+    );
+    section(
+        lines,
+        "Files that must change together",
+        co_changes
+            .iter()
+            .map(|miss| format!("- {}", co_change::message(miss))),
+    );
+}
+
+fn summary(drift: &Drift, co_changes: usize, frozen_hits: usize) -> String {
+    if drift.is_empty() && co_changes == 0 && frozen_hits == 0 {
         return "No architecture drift.".into();
     }
     let counts = [
+        (
+            frozen_hits,
+            "file added to a frozen zone",
+            "files added to frozen zones",
+        ),
         (
             co_changes,
             "file set that must change together",

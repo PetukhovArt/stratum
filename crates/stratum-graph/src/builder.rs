@@ -653,6 +653,7 @@ fn located(lines: &LineIndex<'_>, data: ExtractedData) -> Parsed {
                 type_only: d.type_only,
                 location: at(d.span.start),
                 origin: d.origin,
+                members: d.members,
             })
             .collect(),
         stars: data.exports.stars,
