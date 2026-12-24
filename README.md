@@ -18,12 +18,12 @@ Fast enough to run on every edit, written for AI coding agents and CI.
 
 ## Why Stratum
 
-- **Any architecture.** Layers, slices, segments and private zones come from your config or a preset (`stratum:recommended`, `stratum:fsd`). No folder name is wired in.
-- **24 rules out of the box.** Cross-layer imports, cycles, public API bypass, sibling coupling, import policies, restricted calls, folder structure, unused exports and unreachable modules. Custom rules in Rhai, no rebuild.
-- **Every finding says what to do.** Each one carries a `fix`, so an agent repairs it without asking.
-- **Fast.** Rust, a graph cache and a git-aware scope: about 0.15 s for the changed files of a 4,000-module project. Works offline.
-- **Adopt on a legacy codebase.** `baseline` accepts what exists today in a one-line-per-entry file; later runs report only new violations, and `diff --base main` shows what a merge request changes.
-- **See it.** `stratum-lint visualize` opens the dependency graph, the layer matrix and the C4 architecture in the browser.
+- Layers, slices, segments and private zones come from your config or a preset (`stratum:recommended`, `stratum:fsd`), with no hardcoded folder names.
+- Ships with 30 built-in rules (cross-layer imports, cycles, public API bypass, sibling coupling, import policies, restricted calls, folder structure, unused exports, unreachable modules and more), plus custom rules in Rhai with no rebuild.
+- Every finding includes a concrete `fix` hint so an agent can repair it without asking.
+- Written in Rust with a graph cache and git-aware scope: about 0.15 s for changed files in a 4,000-module project, fully offline.
+- Supports gradual adoption via a one-line-per-entry `baseline` file (only new violations fail) and `diff --base main` for merge requests.
+- `stratum-lint visualize` opens the dependency graph, layer matrix and C4 architecture view in the browser.
 
 ## Quick start
 
