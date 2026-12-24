@@ -8,7 +8,9 @@ use stratum_core::{
     types::Suppression,
     violation::{SourceLocation, Violation},
 };
-use stratum_rules::{CO_CHANGE_SLUG, EffectiveSeverities, SUPPRESSION, SuppressionOptions};
+use stratum_rules::{
+    CO_CHANGE_SLUG, EffectiveSeverities, FROZEN_ZONE_SLUG, SUPPRESSION, SuppressionOptions,
+};
 
 use crate::finding::Finding;
 use crate::pipeline::EngineInput;
@@ -186,7 +188,13 @@ fn problems<T: Reported>(
                     .arg("names", d.names())
                     .arg("problems", Arg::Join(d.problems.clone(), Key::ListAnd)),
             )
-        } else if !used && !d.at.slugs.iter().any(|s| s == CO_CHANGE_SLUG) {
+        } else if !used
+            && !d
+                .at
+                .slugs
+                .iter()
+                .any(|s| s == CO_CHANGE_SLUG || s == FROZEN_ZONE_SLUG)
+        {
             // A `stratum/co-change` acknowledgement is read only on a diff, never per line.
             (
                 Severity::Warning,

@@ -114,6 +114,7 @@ mod tests {
                 path: PathBuf::from("src/features"),
                 depends_on: vec![LayerId::new(2)],
                 slices: false,
+                enforce_entry: false,
             },
         );
         g.layers.insert(
@@ -124,6 +125,7 @@ mod tests {
                 path: PathBuf::from("src/shared"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
         );
         for m in [
@@ -163,6 +165,7 @@ mod tests {
                 path: "src/shared".into(),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             }],
             rules,
             overrides: vec![],

@@ -126,6 +126,8 @@ pub struct ExportDecl {
     pub type_only: bool,
     pub location: SourceLocation,
     pub origin: ExportOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,4 +186,6 @@ pub struct Layer {
     pub path: PathBuf,
     pub depends_on: Vec<LayerId>,
     pub slices: bool,
+    #[serde(default)]
+    pub enforce_entry: bool,
 }

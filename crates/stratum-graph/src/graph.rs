@@ -14,8 +14,6 @@ use stratum_core::{
 
 use crate::index::{DirEntries, DirRole, GraphIndex, SliceImporters, slice_importers};
 
-/// The compound graph view used by rules and the visualizer.
-///
 /// Three views over the same node set:
 /// 1. Dependency DAG — `petgraph::DiGraph<ModuleId, EdgeKind>` (may contain
 ///    cycles; [`crate::cycles::find_cycles`] reports them).

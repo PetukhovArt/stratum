@@ -175,15 +175,15 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: npm-tarballs
+      # Trusted publishing (OIDC): Node >= 22.14 and npm >= 11.5.1, no token. No registry-url: it
+      # writes an .npmrc that expects NODE_AUTH_TOKEN.
       - uses: actions/setup-node@v5
         with:
-          node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: '24'
+      - run: npm install -g npm@^11.5.1
       # Platform packages first: a launcher whose optionalDependencies do not resolve yet is a
       # broken install for anyone installing in between.
       - name: publish platform packages, then the launcher
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           while read -r tarball; do
             if ! npm publish "./npm-out/$(basename "$tarball")" --access public --provenance > publish.log 2>&1; then

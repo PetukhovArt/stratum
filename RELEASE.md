@@ -18,13 +18,13 @@ A version bump landing on `main` is the release. Versions follow SemVer; while 0
 3. Commit `chore(release): X.Y.Z` and push to `main`.
 4. `.github/workflows/release.yml` runs:
    - `gate` checks the versions agree and that `vX.Y.Z` is not tagged yet, and that the changelog section exists;
-   - `build` runs `cargo build --release` per target and packs `stratum-lint-<target>.tar.gz` / `.zip` with both binaries; each binary must stay under 25 MB;
+   - `build` runs `cargo build --release` per target and packs `stratum-lint-<target>.tar.gz` / `.zip` with the CLI binary, which must stay under 25 MB;
    - `npm-pack` turns the archives into the platform packages and the launcher (`scripts/npm-pack.mjs`);
    - `release` tags the commit `vX.Y.Z` and writes the GitHub Release with the changelog section as notes and the archives attached;
-   - `npm` publishes each `@petukhovart/stratum-lint-<platform>-<arch>`, then the launcher (secret `NPM_TOKEN`, `--provenance`).
+   - `npm` publishes each `@petukhovart/stratum-lint-<platform>-<arch>`, then the launcher through npm trusted publishing (OIDC, no token secret; `--provenance`). Each of these packages has a trusted publisher on npmjs.com naming `PetukhovArt/stratum` and `release.yml`: renaming the workflow file breaks publish.
 5. Verify the GitHub Release lists the archive of every target, and npm lists the new version of the launcher and of each platform package.
 
-A target added to the `build` matrix also needs its npm `os`/`cpu` in `NPM_PLATFORMS` (`scripts/npm-pack.mjs`), which fails before publishing on a triple it does not know.
+A target added to the `build` matrix also needs its npm `os`/`cpu` in `NPM_PLATFORMS` (`scripts/npm-pack.mjs`), which fails before publishing on a triple it does not know. Trusted publishing cannot create a package: publish the new platform package's first version by hand (`npm publish` with 2FA), then add its trusted publisher on npmjs.com.
 
 ## Downstream package updates
 

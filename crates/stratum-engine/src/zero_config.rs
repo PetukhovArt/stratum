@@ -36,6 +36,7 @@ pub fn infer(root: &Utf8Path) -> Config {
             id: name,
             depends_on: vec![],
             slices: false,
+            enforce_entry: false,
         })
         .collect();
     let units: Vec<Vec<Unit>> = layers

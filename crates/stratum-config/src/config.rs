@@ -49,12 +49,29 @@ pub struct Config {
     pub actors: Vec<ActorConfig>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum Extends {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Extends {
+    #[must_use]
+    pub fn as_slice(&self) -> &[String] {
+        match self {
+            Self::One(one) => std::slice::from_ref(one),
+            Self::Many(many) => many.as_slice(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectConfig {
     /// A config file path relative to this file, or a built-in preset: `stratum:recommended`, `stratum:fsd`.
     #[serde(default)]
-    pub extends: Option<String>,
+    pub extends: Option<Extends>,
     /// Globs relative to the project root, on top of the built-in defaults (`node_modules`,
     /// `dist`, `out`, `build`, `coverage`, `.git`, `*.d.ts`). Matching files and directories are
     /// never walked or parsed; imports of them make no edge. `!glob` un-ignores; the last matching
@@ -83,6 +100,8 @@ pub struct LayerConfig {
     /// Each direct child of `path`, folder or source file, is a slice: a container isolated from its siblings.
     #[serde(default)]
     pub slices: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enforce_entry: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

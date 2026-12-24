@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Fails unless every place that carries the release version agrees: each crate, both Claude
-// plugins and the npm pins in the CI templates. `--print` prints the version instead.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,10 +13,8 @@ for (const crate of fs.readdirSync(path.join(root, 'crates'))) {
   const match = read(manifest).match(/^version\s*=\s*"([^"]+)"/m)
   found.push([manifest, match?.[1]])
 }
-for (const plugin of ['claude-plugin']) {
-  const manifest = `${plugin}/.claude-plugin/plugin.json`
-  found.push([manifest, JSON.parse(read(manifest)).version])
-}
+const pluginManifest = 'claude-plugin/.claude-plugin/plugin.json'
+found.push([pluginManifest, JSON.parse(read(pluginManifest)).version])
 for (const template of ['ci/github/action.yml', 'ci/gitlab/templates/stratum.yml']) {
   found.push([template, read(template).match(/@petukhovart\/stratum-lint@([^"\s]+)/)?.[1]])
 }

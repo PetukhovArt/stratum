@@ -8,41 +8,60 @@ pub fn resolve(path: &Utf8Path, document: Value) -> Result<Value, ConfigError> {
     resolve_chain(path, document, &mut chain)
 }
 
+fn extends_list(document: &Value) -> Vec<String> {
+    match document.pointer("/project/extends") {
+        Some(Value::String(one)) => vec![one.clone()],
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn resolve_chain(
     path: &Utf8Path,
     child: Value,
     chain: &mut Vec<String>,
 ) -> Result<Value, ConfigError> {
-    let Some(extends) = child
-        .pointer("/project/extends")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-    else {
+    let parents = extends_list(&child);
+    if parents.is_empty() {
         return Ok(child);
-    };
-    let (parent_path, parent) = if extends.starts_with(presets::PREFIX) {
-        let parent = presets::preset(&extends).ok_or_else(|| ConfigError::UnknownPreset {
-            path: path.to_path_buf(),
-            name: extends.clone(),
-            presets: presets::NAMES.join(", "),
-        })?;
-        (Utf8PathBuf::from(&extends), parent)
-    } else {
-        let parent_path = path.parent().unwrap_or(Utf8Path::new("")).join(&extends);
-        let parent = read_jsonc(&parent_path)?;
-        (parent_path, parent)
-    };
-    let key = chain_key(&parent_path);
-    let cycle = chain.contains(&key);
-    chain.push(key);
-    if cycle {
-        return Err(ConfigError::ExtendsCycle {
-            chain: chain.join(" -> "),
+    }
+    let mut acc: Option<Value> = None;
+    for extends in parents {
+        let (parent_path, parent) = if extends.starts_with(presets::PREFIX) {
+            let parent = presets::preset(&extends).ok_or_else(|| ConfigError::UnknownPreset {
+                path: path.to_path_buf(),
+                name: extends.clone(),
+                presets: presets::NAMES.join(", "),
+            })?;
+            (Utf8PathBuf::from(&extends), parent)
+        } else {
+            let parent_path = path.parent().unwrap_or(Utf8Path::new("")).join(&extends);
+            let parent = read_jsonc(&parent_path)?;
+            (parent_path, parent)
+        };
+        let key = chain_key(&parent_path);
+        let cycle = chain.contains(&key);
+        chain.push(key);
+        if cycle {
+            return Err(ConfigError::ExtendsCycle {
+                chain: chain.join(" -> "),
+            });
+        }
+        let resolved = resolve_chain(&parent_path, parent, chain)?;
+        chain.pop();
+        acc = Some(match acc {
+            Some(prev) => merge(prev, resolved),
+            None => resolved,
         });
     }
-    let parent = resolve_chain(&parent_path, parent, chain)?;
-    chain.pop();
-    Ok(merge(parent, child))
+    Ok(match acc {
+        Some(base) => merge(base, child),
+        None => child,
+    })
 }
 
 fn chain_key(path: &Utf8Path) -> String {
@@ -158,6 +177,76 @@ mod tests {
                 { "id": "core", "path": "src/core" },
             ])
         );
+    }
+
+    #[test]
+    fn array_extends_merges_left_to_right_and_child_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = Utf8Path::from_path(dir.path()).unwrap();
+        let a = dir.join("a.jsonc");
+        let b = dir.join("b.jsonc");
+        let child = dir.join("stratum.config.jsonc");
+        std::fs::write(
+            &a,
+            r#"{
+                "layers": [{ "id": "core", "path": "src/core" }],
+                "rules": { "stratum/purity": { "severity": "error" } },
+                "project": { "ignore": ["a/**"] }
+            }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &b,
+            r#"{
+                "layers": [{ "id": "ui", "path": "src/ui", "depends_on": ["core"] }],
+                "rules": { "stratum/purity": { "severity": "warning" } },
+                "project": { "ignore": ["b/**"] }
+            }"#,
+        )
+        .unwrap();
+        let doc = json!({
+            "version": 1,
+            "project": { "extends": ["stratum:recommended", "./a.jsonc", "./b.jsonc"], "ignore": ["c/**"] },
+            "rules": { "stratum/purity": { "severity": "off" } }
+        });
+        let merged = resolve(&child, doc).unwrap();
+        assert_eq!(merged["rules"]["stratum/purity"]["severity"], "off");
+        assert!(
+            merged["project"]["ignore"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == "a/**")
+        );
+        assert!(
+            merged["project"]["ignore"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == "b/**")
+        );
+        assert!(
+            merged["project"]["ignore"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == "c/**")
+        );
+    }
+
+    #[test]
+    fn array_extends_detects_cycles_across_branches() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = Utf8Path::from_path(dir.path()).unwrap();
+        let a = dir.join("a.jsonc");
+        let b = dir.join("b.jsonc");
+        std::fs::write(&a, r#"{ "project": { "extends": ["./b.jsonc"] } }"#).unwrap();
+        std::fs::write(&b, r#"{ "project": { "extends": ["./a.jsonc"] } }"#).unwrap();
+        let doc = json!({ "project": { "extends": ["./a.jsonc"] } });
+        assert!(matches!(
+            resolve(&dir.join("root.jsonc"), doc),
+            Err(ConfigError::ExtendsCycle { .. })
+        ));
     }
 
     #[test]

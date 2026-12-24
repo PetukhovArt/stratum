@@ -36,6 +36,7 @@ fn bench_run_all_tiny_ts_violations(c: &mut Criterion) {
                 })
                 .collect(),
             slices: false,
+            enforce_entry: false,
         })
         .collect();
     let cfg = BuildConfig {

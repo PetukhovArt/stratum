@@ -9,6 +9,7 @@ mod docs;
 pub mod drift;
 mod features;
 pub mod finding;
+pub mod frozen_zone;
 mod manifest;
 pub mod paths;
 pub mod pipeline;

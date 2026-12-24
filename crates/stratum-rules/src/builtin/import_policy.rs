@@ -16,7 +16,7 @@ use stratum_core::{
 };
 use stratum_graph::CompoundGraph;
 
-use crate::builtin::edge::{EdgeJudge, Finding, edge_violations};
+use crate::builtin::edge::{EdgeJudge, Finding, edge_violations, is_type_only_edge};
 use crate::docs::RuleDoc;
 use crate::ids::IMPORT_POLICY;
 use crate::paths::project_relative;
@@ -34,6 +34,7 @@ pub struct ImportPolicyOptions {
     matcher: Matcher,
     messages: Vec<String>,
     fixes: Vec<Option<String>>,
+    ignore_type_only: Vec<bool>,
     table: OnceLock<Option<Table>>,
 }
 
@@ -48,6 +49,8 @@ struct PolicySpec {
     allow: Vec<String>,
     #[serde(default)]
     slice: Option<String>,
+    #[serde(default)]
+    ignore_type_only: bool,
     #[serde(default)]
     message: Option<String>,
     #[serde(default)]
@@ -83,6 +86,7 @@ impl TryFrom<Vec<PolicySpec>> for ImportPolicyOptions {
         let mut slice_policy = Vec::new();
         let mut messages = Vec::with_capacity(specs.len());
         let mut fixes = Vec::with_capacity(specs.len());
+        let mut ignore_type_only = Vec::with_capacity(specs.len());
         for (i, spec) in specs.into_iter().enumerate() {
             for (role, patterns) in [
                 (Role::From, &spec.from),
@@ -101,6 +105,7 @@ impl TryFrom<Vec<PolicySpec>> for ImportPolicyOptions {
             }
             messages.push(spec.message.unwrap_or_else(|| DEFAULT_MESSAGE.into()));
             fixes.push(spec.fix);
+            ignore_type_only.push(spec.ignore_type_only);
         }
         Ok(Self {
             matcher: Matcher {
@@ -112,6 +117,7 @@ impl TryFrom<Vec<PolicySpec>> for ImportPolicyOptions {
             },
             messages,
             fixes,
+            ignore_type_only,
             table: OnceLock::new(),
         })
     }
@@ -209,15 +215,46 @@ impl Matcher {
         self.push_row(joined(&dir, &name), &slice_row, scratch, rows);
     }
 
-    fn first_denying(&self, rows: &Rows, from: usize, to: usize) -> Option<usize> {
+    fn first_denying(
+        &self,
+        rows: &Rows,
+        from: usize,
+        to: usize,
+        type_only: bool,
+        ignore_type_only: &[bool],
+    ) -> Option<usize> {
         let (f, t) = (from * self.policies, to * self.policies);
         (0..self.policies).find(|&p| {
-            rows.governs[f + p]
+            !(ignore_type_only[p] && type_only)
+                && rows.governs[f + p]
                 && rows.denies[t + p]
                 && !rows.slice_roots[f + p].is_some_and(|len| {
                     rows.slice_roots[t + p] == Some(len)
                         && rows.paths[from][..len] == rows.paths[to][..len]
                 })
+        })
+    }
+
+    fn first_denying_specifier(
+        &self,
+        governs: &[bool],
+        specifier: &str,
+        type_only: bool,
+        ignore_type_only: &[bool],
+        scratch: &mut Scratch,
+    ) -> Option<usize> {
+        self.all
+            .matches_candidate_into(&Candidate::new(specifier), &mut scratch.hits);
+        scratch.matched.clear();
+        scratch.matched.resize(self.policies * ROLES, false);
+        for &h in &scratch.hits {
+            scratch.matched[self.roles[h]] = true;
+        }
+        (0..self.policies).find(|&p| {
+            !(ignore_type_only[p] && type_only)
+                && governs[p]
+                && scratch.matched[p * ROLES + Role::Deny as usize]
+                && !scratch.matched[p * ROLES + Role::Allow as usize]
         })
     }
 }
@@ -313,9 +350,10 @@ impl Rule for ImportPolicy {
                 "options: a list of policies; an import is reported by the first policy that denies it".into(),
                 "from: globs of importing files, relative to the project root (required)".into(),
                 "except_from: importing files the policy skips ([])".into(),
-                "deny: globs of imported files (required)".into(),
-                "allow: imported files exempt from deny, e.g. a slice's index.ts ([])".into(),
+                "deny: globs of imported files or package specifiers (required)".into(),
+                "allow: imported files or package specifiers exempt from deny, e.g. a slice's index.ts ([])".into(),
                 "slice: glob of slice directories, e.g. src/features/*; imports inside one slice are allowed (none)".into(),
+                "ignore_type_only: skip this policy for type-only imports (false)".into(),
                 format!("message: text of the violation; the imported path is appended (\"{DEFAULT_MESSAGE}\")"),
                 "fix: what to use instead, module and export; replaces the rule's generic fix in the finding (none)".into(),
             ],
@@ -342,7 +380,7 @@ impl Rule for ImportPolicy {
             .as_ref()
             .filter(|t| t.built_for(graph));
         let mut seen = Vec::new();
-        edge_violations(graph, scope, self.id(), severity, |to| {
+        let mut out = edge_violations(graph, scope, self.id(), severity, |to| {
             if seen.contains(&to) {
                 return None;
             }
@@ -350,11 +388,70 @@ impl Rule for ImportPolicy {
             let Some(table) = table else {
                 return judge(graph, scope, to, options);
             };
-            let (from, to) = (index_of(graph, scope)?, index_of(graph, to)?);
-            let policy = options.matcher.first_denying(&table.rows, from, to)?;
-            Some(denied(options, policy, &table.rows.paths[to]))
-        })
+            let (from, to_idx) = (index_of(graph, scope)?, index_of(graph, to)?);
+            let type_only = is_type_only_edge(graph, scope, to);
+            let policy = options.matcher.first_denying(
+                &table.rows,
+                from,
+                to_idx,
+                type_only,
+                &options.ignore_type_only,
+            )?;
+            Some(denied(options, policy, &table.rows.paths[to_idx]))
+        });
+        if let Some(module) = graph.modules.get(&scope) {
+            let mut scratch = Scratch::default();
+            let owned_governs;
+            let governs: &[bool] =
+                if let Some((t, idx)) = table.and_then(|t| Some((t, index_of(graph, scope)?))) {
+                    let start = idx * options.matcher.policies;
+                    &t.rows.governs[start..start + options.matcher.policies]
+                } else {
+                    let mut rows = Rows::default();
+                    options
+                        .matcher
+                        .row_of(graph, module, &mut scratch, &mut rows);
+                    owned_governs = rows.governs;
+                    &owned_governs
+                };
+            for imp in &module.imports {
+                if imp.target.is_some() || !is_package_specifier(&imp.specifier) {
+                    continue;
+                }
+                let Some(policy) = options.matcher.first_denying_specifier(
+                    governs,
+                    &imp.specifier,
+                    imp.type_only,
+                    &options.ignore_type_only,
+                    &mut scratch,
+                ) else {
+                    continue;
+                };
+                let finding = denied(options, policy, &imp.specifier);
+                out.push(Violation {
+                    rule: self.id(),
+                    severity,
+                    message: finding.message.en(),
+                    file: module.path.clone(),
+                    location: imp.location,
+                    modules: vec![scope],
+                    edge: None,
+                    fix: finding.fix.as_ref().map(Text::en),
+                    message_text: Some(finding.message),
+                    fix_text: finding.fix,
+                });
+            }
+        }
+        out
     }
+}
+
+fn is_package_specifier(specifier: &str) -> bool {
+    !specifier.is_empty()
+        && !specifier.starts_with('.')
+        && !specifier.starts_with('/')
+        && !specifier.starts_with('\0')
+        && !specifier.contains(':')
 }
 
 pub(crate) fn judge(
@@ -369,7 +466,11 @@ pub(crate) fn judge(
         let m = graph.modules.get(&id)?;
         options.matcher.row_of(graph, m, &mut scratch, &mut rows);
     }
-    let policy = options.matcher.first_denying(&rows, 0, 1)?;
+    let type_only = is_type_only_edge(graph, from, to);
+    let policy =
+        options
+            .matcher
+            .first_denying(&rows, 0, 1, type_only, &options.ignore_type_only)?;
     Some(denied(options, policy, &rows.paths[1]))
 }
 
@@ -439,6 +540,7 @@ mod tests {
                 path: PathBuf::from("src/web"),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
         );
         for (i, path) in paths.iter().enumerate() {
@@ -511,5 +613,78 @@ mod tests {
             { "from": ["a/{**"], "deny": ["b/**"] }
         ]));
         assert!(glob.is_err());
+    }
+
+    #[test]
+    fn package_imports_and_ignore_type_only_are_enforced() {
+        let mut g = graph(
+            &["src/web/core/a.ts", "src/web/ui/b.ts", "src/web/core/c.ts"],
+            &[(0, 1), (2, 1)],
+        );
+        g.modules
+            .get_mut(&ModuleId::new(0))
+            .unwrap()
+            .imports
+            .extend([
+                stratum_core::types::Import {
+                    specifier: "solid-js/store".into(),
+                    location: stratum_core::violation::SourceLocation { line: 1, column: 1 },
+                    kind: EdgeKind::Static,
+                    type_only: false,
+                    bindings: stratum_core::types::Bindings::None,
+                    target: None,
+                },
+                stratum_core::types::Import {
+                    specifier: "pixi.js".into(),
+                    location: stratum_core::violation::SourceLocation { line: 2, column: 1 },
+                    kind: EdgeKind::Static,
+                    type_only: true,
+                    bindings: stratum_core::types::Bindings::None,
+                    target: None,
+                },
+                stratum_core::types::Import {
+                    specifier: "./missing".into(),
+                    location: stratum_core::violation::SourceLocation { line: 3, column: 1 },
+                    kind: EdgeKind::Static,
+                    type_only: false,
+                    bindings: stratum_core::types::Bindings::None,
+                    target: None,
+                },
+                stratum_core::types::Import {
+                    specifier: "../ui/b".into(),
+                    location: stratum_core::violation::SourceLocation { line: 4, column: 1 },
+                    kind: EdgeKind::Static,
+                    type_only: true,
+                    bindings: stratum_core::types::Bindings::None,
+                    target: Some(ModuleId::new(1)),
+                },
+            ]);
+        g.modules
+            .get_mut(&ModuleId::new(2))
+            .unwrap()
+            .imports
+            .push(stratum_core::types::Import {
+                specifier: "../ui/b".into(),
+                location: stratum_core::violation::SourceLocation { line: 1, column: 1 },
+                kind: EdgeKind::Static,
+                type_only: false,
+                bindings: stratum_core::types::Bindings::None,
+                target: Some(ModuleId::new(1)),
+            });
+        let options: ImportPolicyOptions = serde_json::from_value(serde_json::json!([
+            {
+                "from": ["src/web/core/**"],
+                "deny": ["solid-js", "solid-js/**", "pixi.js", "pixi.js/**", "src/web/ui/**"],
+                "ignore_type_only": true,
+                "message": "No UI runtime in core"
+            }
+        ]))
+        .unwrap();
+        let a_hits = ImportPolicy.check(&g, ModuleId::new(0), &options, Severity::Error);
+        assert_eq!(a_hits.len(), 1, "{a_hits:?}");
+        assert!(a_hits[0].message.contains("solid-js/store"), "{a_hits:?}");
+        let c_hits = ImportPolicy.check(&g, ModuleId::new(2), &options, Severity::Error);
+        assert_eq!(c_hits.len(), 1, "{c_hits:?}");
+        assert!(c_hits[0].message.contains("src/web/ui/b.ts"), "{c_hits:?}");
     }
 }

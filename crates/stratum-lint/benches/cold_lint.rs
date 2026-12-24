@@ -43,24 +43,28 @@ fn tiny_ts_config() -> Config {
                 path: "src/app".into(),
                 depends_on: vec!["features".into(), "entities".into(), "shared".into()],
                 slices: false,
+                enforce_entry: false,
             },
             LayerConfig {
                 id: "features".into(),
                 path: "src/features".into(),
                 depends_on: vec!["entities".into(), "shared".into()],
                 slices: false,
+                enforce_entry: false,
             },
             LayerConfig {
                 id: "entities".into(),
                 path: "src/entities".into(),
                 depends_on: vec!["shared".into()],
                 slices: false,
+                enforce_entry: false,
             },
             LayerConfig {
                 id: "shared".into(),
                 path: "src/shared".into(),
                 depends_on: vec![],
                 slices: false,
+                enforce_entry: false,
             },
         ],
         rules,
@@ -97,6 +101,7 @@ fn bench_cold_lint_tiny_ts(c: &mut Criterion) {
                         })
                         .collect(),
                     slices: false,
+                    enforce_entry: false,
                 })
                 .collect();
             let cfg = BuildConfig {

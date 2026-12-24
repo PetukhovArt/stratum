@@ -81,7 +81,10 @@ pub(crate) fn judge(graph: &CompoundGraph, from: ModuleId, to: ModuleId) -> Opti
 fn entered_container(graph: &CompoundGraph, from: ModuleId, to: ModuleId) -> Option<&Container> {
     graph
         .containers_of(to)
-        .filter(|c| c.kind != ContainerKind::Layer)
+        .filter(|c| {
+            c.kind != ContainerKind::Layer
+                || graph.layers.get(&c.layer).is_some_and(|l| l.enforce_entry)
+        })
         .take_while(|c| !graph.containers_of(from).any(|f| f.id == c.id))
         .last()
 }
@@ -123,6 +126,7 @@ pub(crate) mod fixture {
                     path: PathBuf::from(rel),
                     depends_on: vec![],
                     slices: true,
+                    enforce_entry: false,
                 },
             );
             self.insert(rel, ContainerKind::Layer, id, None)
@@ -310,5 +314,24 @@ mod tests {
         let util = f.module("src/shared/lib/format.ts", None);
         f.edge(importer, util);
         assert!(check(&f, importer).is_empty());
+    }
+
+    #[test]
+    fn layer_enforce_entry_checks_imports_from_other_layers() {
+        use stratum_core::ids::LayerId;
+
+        let mut f = Fixture::default();
+        let core = f.layer(0, "src/core");
+        f.g.layers.get_mut(&LayerId::new(0)).unwrap().enforce_entry = true;
+        f.layer(1, "src/ui");
+        let entry = f.entry(core, "src/core/index.ts");
+        let internal = f.module("src/core/internal.ts", None);
+        let sibling = f.module("src/core/other.ts", None);
+        let caller = f.module("src/ui/app.ts", None);
+        assert!(judge(&f.g, caller, entry).is_none());
+        assert!(judge(&f.g, sibling, internal).is_none());
+        assert!(judge(&f.g, caller, internal).is_some());
+        f.g.layers.get_mut(&LayerId::new(0)).unwrap().enforce_entry = false;
+        assert!(judge(&f.g, caller, internal).is_none());
     }
 }

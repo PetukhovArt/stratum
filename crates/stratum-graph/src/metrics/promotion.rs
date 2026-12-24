@@ -49,6 +49,7 @@ mod tests {
             path: PathBuf::from(format!("src/l{id}")),
             depends_on: depends_on.iter().copied().map(LayerId::new).collect(),
             slices: false,
+            enforce_entry: false,
         }
     }
 

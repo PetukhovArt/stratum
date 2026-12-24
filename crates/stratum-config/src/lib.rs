@@ -12,7 +12,9 @@ mod presets;
 pub mod schema;
 mod systems;
 
-pub use config::{Config, LayerConfig, OverrideBlock, OverrideRule, ProjectConfig, RuleConfig};
+pub use config::{
+    Config, Extends, LayerConfig, OverrideBlock, OverrideRule, ProjectConfig, RuleConfig,
+};
 pub use entry_points::{EntryPoints, literal_dir};
 pub use error::ConfigError;
 pub use features::FeatureConfig;

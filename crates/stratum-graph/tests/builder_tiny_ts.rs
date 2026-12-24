@@ -19,6 +19,7 @@ fn tiny_ts_graph_snapshot() {
             path: PathBuf::from("src/app"),
             depends_on: vec![LayerId::new(1), LayerId::new(2), LayerId::new(3)],
             slices: false,
+            enforce_entry: false,
         },
         Layer {
             id: LayerId::new(1),
@@ -26,6 +27,7 @@ fn tiny_ts_graph_snapshot() {
             path: PathBuf::from("src/features"),
             depends_on: vec![LayerId::new(2), LayerId::new(3)],
             slices: false,
+            enforce_entry: false,
         },
         Layer {
             id: LayerId::new(2),
@@ -33,6 +35,7 @@ fn tiny_ts_graph_snapshot() {
             path: PathBuf::from("src/entities"),
             depends_on: vec![LayerId::new(3)],
             slices: false,
+            enforce_entry: false,
         },
         Layer {
             id: LayerId::new(3),
@@ -40,6 +43,7 @@ fn tiny_ts_graph_snapshot() {
             path: PathBuf::from("src/shared"),
             depends_on: vec![],
             slices: false,
+            enforce_entry: false,
         },
     ];
     let cfg = BuildConfig {

@@ -4,6 +4,15 @@
 
 - Breaking: removed `stratum-lsp` and the `stratum-lsp` Claude Code plugin; for per-edit checks run `stratum-lint --files <edited files> --format jsonl` from your harness, or `stratum-lint --changed --format agent` before finishing
 
+## 0.10.0 (2026-12-23)
+
+- Added rule `stratum/frozen-zone`: on `lint --changed[=REF]` and `diff --base REF`, reports newly added, untracked, copied or renamed files matching a policy's `paths` and not its `allow` (allowing renames within the same zone only via `allow` or `stratum-ignore stratum/frozen-zone -- <reason>`); modifying existing files in a frozen zone passes
+- Added package specifier matching to `stratum/import-policy`: policies can now deny bare or scoped npm packages such as `solid-js`, `solid-js/*` and `pixi.js` (respecting `from`, `except_from` and `allow`)
+- Added `enforce_entry` option on layer declarations: when `true`, `stratum/public-api` enforces imports from other layers to go through the layer's entry file instead of reaching internal modules (`skip_serializing_if` keeps `stratum init` output unchanged when `false`)
+- Added `ignore_type_only` option to `stratum/no-cross-layer-import` and `stratum/import-policy`: skips pure type-only imports while continuing to report runtime and mixed imports
+- Added rule `stratum/interface-breadth` (off by default): reports exported TypeScript interfaces and object/intersection type aliases declaring more than `max_members` members (default 15)
+- Added array support for `project.extends`: accepts a list of presets and/or config files merged left to right with cycle detection across branches
+
 ## 0.9.0 (2026-11-13)
 
 - Added `actors` and, per system, `external`, `description`, `via` and `uses` to the config's `systems`: the visualizer's Architecture → System level draws the roles above the product, external systems below it with a dashed border and an "external" tag, the declared relations as dotted labelled arrows, and a "via N modules" channel whose modules the details list, each opening its code or Module focus; `stratum-lint c4 --level system` draws the same

@@ -10,11 +10,11 @@ Customization goes from cheapest to most flexible: a preset via `extends`, `laye
 | Key | Meaning |
 |---|---|
 | `version` | required, `1` |
-| `project.extends` | a config file relative to this one, or a preset: `stratum:recommended`, `stratum:fsd` |
+| `project.extends` | a config file relative to this one, a preset (`stratum:recommended`, `stratum:fsd`), or an array of them merged left to right |
 | `project.ignore` | globs of files kept out of the graph |
 | `project.entry_points` | globs of the files the program starts from; required by `stratum/unused-exports` and `stratum/unreachable-modules` |
 | `structure` | folder and file names that shape containers |
-| `layers` | `[{ id, path, depends_on?, slices? }]` |
+| `layers` | `[{ id, path, depends_on?, slices?, enforce_entry? }]` |
 | `rules` | by slug: `{ severity, options?, script? }` |
 | `overrides` | `[{ files, rules: { <slug>: { severity } } }]` |
 
@@ -82,7 +82,7 @@ A parent may extend further; a cycle is an error. Merge, child over parent:
 
 | Slug | Default | recommended | fsd | Options (default) |
 |---|---|---|---|---|
-| `stratum/no-cross-layer-import` | error | warning | warning | none |
+| `stratum/no-cross-layer-import` | error | warning | warning | `ignore_type_only` (false) |
 | `stratum/no-circular-deps` | error | error | error | `ignore_type_only` (false), `ignore_dynamic` (false) |
 | `stratum/purity` | error | warning | warning | none |
 | `stratum/visibility-scope` | error | error | error | none |
@@ -91,6 +91,7 @@ A parent may extend further; a cycle is an error. Merge, child over parent:
 | `stratum/import-policy` | error | | | list of policies, below |
 | `stratum/reachability-policy` | error | | | list of policies, below |
 | `stratum/co-change` | error | | | list of policies, below |
+| `stratum/frozen-zone` | error | | | list of policies, below |
 | `stratum/restricted-calls` | off | off | off | list of policies, below |
 | `stratum/stage-mixing` | off | off | error | none |
 | `stratum/container-breadth` | off | off | off | `max_kinds` (6), `max_items` (20), `max_root_files` (4) |
@@ -110,6 +111,7 @@ A parent may extend further; a cycle is an error. Merge, child over parent:
 | `stratum/promotion-pressure` | info | | | `threshold` (5) |
 | `stratum/deep-module` | info | | | `max_exports` (20) |
 | `stratum/depth-ratio` | info | info | info | `min_ratio` (1.0) |
+| `stratum/interface-breadth` | off | | | `max_members` (15) |
 
 The metric rules' limits are calibrated on a real project, see [calibration.md](calibration.md); none of them is ever `error`. The fsd preset also sets `no-barrel` `layers: ["shared"]`, `composer-scope` `scope_file: "*-scope.*"`, and `naming` `folder_case: "kebab"`, `reserved: ["hooks", "helpers", "types", "utils", "components"]`, `duplicate_slices: true`. `unused-exports` and `unreachable-modules` are off in both presets; set `project.entry_points` and turn them on at `warning`. Turning either on without entry points is a config error.
 
