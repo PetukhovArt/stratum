@@ -4,40 +4,47 @@ import path from 'node:path'
 
 const [base = 'main', next = 'pr'] = process.argv.slice(2)
 const threshold = Number(process.env.BENCH_THRESHOLD_PCT ?? 10)
-const baselineDir = path.join('target', 'criterion')
+const baselineDir = process.env.CRITERION_HOME ?? path.join('target', 'criterion')
 
-if (!fs.existsSync(baselineDir)) {
-  console.log(`::warning::no criterion baseline dir at ${baselineDir} — skipping compare`)
-  process.exit(0)
+if (!Number.isFinite(threshold) || threshold < 0) throw new Error('Invalid BENCH_THRESHOLD_PCT')
+if (!fs.existsSync(baselineDir)) throw new Error(`Missing Criterion results: ${baselineDir}`)
+
+const readMean = (file) => {
+  const mean = JSON.parse(fs.readFileSync(file, 'utf8')).mean?.point_estimate
+  if (!Number.isFinite(mean) || mean <= 0) throw new Error(`Invalid mean estimate in ${file}`)
+  return mean
 }
 
-const mean = (file) => JSON.parse(fs.readFileSync(file, 'utf8')).mean.point_estimate
-
+const estimates = (label) => new Map(findEstimates(baselineDir, label).map((file) => [
+  path.relative(baselineDir, path.dirname(path.dirname(file))), file,
+]))
+const before = estimates(base)
+const after = estimates(next)
+let compared = 0
 let regressions = 0
-for (const baseJson of findEstimates(baselineDir, base)) {
-  const benchDir = path.dirname(path.dirname(baseJson))
-  const benchName = path.basename(benchDir)
-  const newJson = path.join(benchDir, next, 'estimates.json')
-  if (!fs.existsSync(newJson)) {
-    console.log(`skip: ${benchName} (no ${next} baseline)`)
+for (const name of new Set([...before.keys(), ...after.keys()])) {
+  if (!before.has(name) || !after.has(name)) {
+    console.log(`skip: ${name} (no ${before.has(name) ? next : base} baseline)`)
     continue
   }
-  const b = mean(baseJson)
-  const n = mean(newJson)
+  const b = readMean(before.get(name))
+  const n = readMean(after.get(name))
   const delta = ((n - b) / b) * 100
   const sign = delta >= 0 ? '+' : ''
-  console.log(`${benchName.padEnd(60)} base=${b.toFixed(2)}ns new=${n.toFixed(2)}ns delta=${sign}${delta.toFixed(2)}%`)
+  compared++
+  console.log(`${name.padEnd(60)} base=${b.toFixed(2)}ns new=${n.toFixed(2)}ns delta=${sign}${delta.toFixed(2)}%`)
   if (delta > threshold) {
-    console.log(`::error::${benchName} regressed by ${delta.toFixed(2)}% (threshold ${threshold}%)`)
+    console.log(`::error::${name} regressed by ${delta.toFixed(2)}% (threshold ${threshold}%)`)
     regressions++
   }
 }
 
+if (compared === 0) throw new Error(`No matching Criterion measurements for ${base} and ${next}`)
 if (regressions > 0) {
   console.log(`${regressions} bench(es) regressed beyond ${threshold}%`)
   process.exit(1)
 }
-console.log('no regressions')
+console.log(`no regressions in ${compared} benchmark(s)`)
 
 function findEstimates(dir, baseline) {
   const found = []
