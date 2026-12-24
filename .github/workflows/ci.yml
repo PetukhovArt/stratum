@@ -42,6 +42,8 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/stratum-visualizer-frontend/package.json
+      - name: CI and release script tests
+        run: node --test scripts/compare-benches.test.mjs scripts/npm-publish.test.mjs
       - name: npm install
         working-directory: frontend/stratum-visualizer-frontend
         run: npm install --no-audit --no-fund

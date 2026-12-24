@@ -43,7 +43,7 @@ jobs:
               build=true; release=true ;;
             refs/heads/main)
               if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-                echo "v$version is already released"
+                echo "v$version already has a Git tag; skipping automatic release"
                 build=false; release=false
               else
                 echo "v$version is new: releasing"
@@ -73,7 +73,7 @@ jobs:
           - target: aarch64-apple-darwin
             runner: macos-15
           - target: x86_64-apple-darwin
-            runner: macos-15
+            runner: macos-15-intel
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-22.04 # glibc 2.35: runs on Debian bookworm (node:22) and newer
           - target: aarch64-unknown-linux-gnu
@@ -156,7 +156,15 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA"
+        run: |
+          ref="refs/tags/v$VERSION"
+          existing=$(git ls-remote origin "$ref" "$ref^{}")
+          if [ -z "$existing" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$ref" -f sha="$GITHUB_SHA"
+          else
+            target=$(printf '%s\n' "$existing" | awk -v ref="$ref" '$2 == ref { sha = $1 } $2 == ref "^{}" { peeled = $1 } END { print (peeled ? peeled : sha) }')
+            [ "$target" = "$GITHUB_SHA" ] || { echo "::error::$ref already points to $target, not $GITHUB_SHA"; exit 1; }
+          fi
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.gate.outputs.version }}
@@ -172,6 +180,7 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
           name: npm-tarballs
@@ -184,12 +193,4 @@ jobs:
       # Platform packages first: a launcher whose optionalDependencies do not resolve yet is a
       # broken install for anyone installing in between.
       - name: publish platform packages, then the launcher
-        run: |
-          while read -r tarball; do
-            if ! npm publish "./npm-out/$(basename "$tarball")" --access public --provenance > publish.log 2>&1; then
-              cat publish.log
-              echo "::error title=npm publish $(basename "$tarball")::$(grep -E 'npm (error|ERR)' publish.log | head -8 | tr '\n' ' ' | cut -c1-900)"
-              exit 1
-            fi
-            cat publish.log
-          done < npm-out.txt
+        run: node scripts/npm-publish.mjs "${{ needs.gate.outputs.version }}"
