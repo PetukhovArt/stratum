@@ -1,8 +1,6 @@
 use rhai::Engine;
 
 /// Rhai's standard package excludes FS/network/process access by construction.
-/// Script `print` / `debug` go to stderr: stdout carries reporter output and the
-/// LSP's JSON-RPC stream.
 #[must_use]
 pub fn build_engine() -> Engine {
     let mut engine = Engine::new();

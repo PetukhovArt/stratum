@@ -1,6 +1,6 @@
 # Release procedure
 
-This document walks through cutting a `stratum-lint` / `stratum-lsp` release. Treat it as the source of truth — when something changes, update this file in the same PR.
+This document walks through cutting a `stratum-lint` release. Treat it as the source of truth — when something changes, update this file in the same PR.
 
 ## Pre-flight
 
@@ -18,7 +18,7 @@ A version bump landing on `main` is the release. Versions follow SemVer; while 0
 3. Commit `chore(release): X.Y.Z` and push to `main`.
 4. `.github/workflows/release.yml` runs:
    - `gate` checks the versions agree and that `vX.Y.Z` is not tagged yet, and that the changelog section exists;
-   - `build` runs `cargo build --release` per target and packs `stratum-lint-<target>.tar.gz` / `.zip` with both binaries; each binary must stay under 25 MB;
+   - `build` runs `cargo build --release` per target and packs `stratum-lint-<target>.tar.gz` / `.zip` with the CLI binary, which must stay under 25 MB;
    - `npm-pack` turns the archives into the platform packages and the launcher (`scripts/npm-pack.mjs`);
    - `release` tags the commit `vX.Y.Z` and writes the GitHub Release with the changelog section as notes and the archives attached;
    - `npm` publishes each `@petukhovart/stratum-lint-<platform>-<arch>`, then the launcher through npm trusted publishing (OIDC, no token secret; `--provenance`). Each of these packages has a trusted publisher on npmjs.com naming `PetukhovArt/stratum` and `release.yml`: renaming the workflow file breaks publish.
@@ -48,7 +48,6 @@ npm install --offline --ignore-scripts --no-audit --no-fund \
   /path/to/stratum/target/npm/petukhovart-stratum-lint-X.Y.Z.tgz \
   /path/to/stratum/target/npm/petukhovart-stratum-lint-<platform>-<arch>-X.Y.Z.tgz
 npx stratum-lint --help
-npx stratum-lsp < /dev/null    # starts, exits when stdin closes
 # missing platform package: exit 2 naming it
 rm -rf node_modules/@petukhovart/stratum-lint-<platform>-<arch>
 npx stratum-lint --help; echo "exit $?"
@@ -64,12 +63,10 @@ On a clean machine (or VM):
 # Linux x64
 curl -L https://github.com/PetukhovArt/stratum/releases/download/vX.Y.Z/stratum-lint-x86_64-unknown-linux-gnu.tar.gz | tar -xz
 ./stratum-lint --help
-test -x ./stratum-lsp    # the archive bundles stratum-lsp too
 
 # npm install path
 npm i -g --ignore-scripts @petukhovart/stratum-lint
 stratum-lint --help
-command -v stratum-lsp
 
 # Homebrew (macOS arm64 or Linux x64)
 brew tap petukhovart/stratum

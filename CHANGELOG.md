@@ -4,6 +4,7 @@
 
 ## 0.10.0 (2026-12-23)
 
+- Breaking: removed `stratum-lsp` and the `stratum-lsp` Claude Code plugin; for per-edit checks run `stratum-lint --files <edited files> --format jsonl` from your harness, or `stratum-lint --changed --format agent` before finishing
 - Added rule `stratum/frozen-zone`: on `lint --changed[=REF]` and `diff --base REF`, reports newly added, untracked, copied or renamed files matching a policy's `paths` and not its `allow` (allowing renames within the same zone only via `allow` or `stratum-ignore stratum/frozen-zone -- <reason>`); modifying existing files in a frozen zone passes
 - Added package specifier matching to `stratum/import-policy`: policies can now deny bare or scoped npm packages such as `solid-js`, `solid-js/*` and `pixi.js` (respecting `from`, `except_from` and `allow`)
 - Added `enforce_entry` option on layer declarations: when `true`, `stratum/public-api` enforces imports from other layers to go through the layer's entry file instead of reaching internal modules (`skip_serializing_if` keeps `stratum init` output unchanged when `false`)

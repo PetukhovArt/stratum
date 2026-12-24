@@ -50,7 +50,7 @@ for (const [triple, archive] of archivesByTarget()) {
   writeJson(path.join(packageDir, 'package.json'), {
     name,
     version,
-    description: `The ${platform.os}-${platform.cpu} binaries of ${launcherManifest.name}.`,
+    description: `The ${platform.os}-${platform.cpu} CLI binary of ${launcherManifest.name}.`,
     license: launcherManifest.license,
     repository: launcherManifest.repository,
     homepage: launcherManifest.homepage,
@@ -62,7 +62,7 @@ for (const [triple, archive] of archivesByTarget()) {
   })
   fs.writeFileSync(
     path.join(packageDir, 'README.md'),
-    `# \`${name}\`\n\nThe ${triple} binaries of [\`${launcherManifest.name}\`](https://www.npmjs.com/package/${launcherManifest.name}). Install that package instead.\n`,
+    `# \`${name}\`\n\nThe ${triple} CLI binary of [\`${launcherManifest.name}\`](https://www.npmjs.com/package/${launcherManifest.name}). Install that package instead.\n`,
   )
   copyLicenses(packageDir)
   optionalDependencies[name] = version

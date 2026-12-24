@@ -64,47 +64,6 @@ fn resolve_chain(
     })
 }
 
-/// The config file at `path` followed by every file it pulls in through `extends`,
-/// nearest parent first; built-in presets are not files and are left out.
-///
-/// # Errors
-/// [`ConfigError::Io`] / [`ConfigError::Parse`] for a file in the chain that cannot be read,
-/// [`ConfigError::ExtendsCycle`] when the chain loops.
-pub fn config_files(path: &Utf8Path) -> Result<Vec<Utf8PathBuf>, ConfigError> {
-    let mut files = vec![path.to_path_buf()];
-    let mut stack = vec![chain_key(path)];
-    collect_files(path, &mut files, &mut stack)?;
-    Ok(files)
-}
-
-fn collect_files(
-    current: &Utf8Path,
-    files: &mut Vec<Utf8PathBuf>,
-    stack: &mut Vec<String>,
-) -> Result<(), ConfigError> {
-    let document = read_jsonc(current)?;
-    for extends in extends_list(&document) {
-        if extends.starts_with(presets::PREFIX) {
-            continue;
-        }
-        let next = current.parent().unwrap_or(Utf8Path::new("")).join(extends);
-        let key = chain_key(&next);
-        let cycle = stack.contains(&key);
-        stack.push(key.clone());
-        if cycle {
-            return Err(ConfigError::ExtendsCycle {
-                chain: stack.join(" -> "),
-            });
-        }
-        if !files.iter().any(|f| chain_key(f) == key) {
-            files.push(next.clone());
-        }
-        collect_files(&next, files, stack)?;
-        stack.pop();
-    }
-    Ok(())
-}
-
 fn chain_key(path: &Utf8Path) -> String {
     path.canonicalize_utf8()
         .map_or_else(|_| path.to_string(), |p| p.to_string())
@@ -221,28 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn config_files_lists_the_file_chain_without_presets() {
-        let dir = tempfile::tempdir().unwrap();
-        let dir = Utf8Path::from_path(dir.path()).unwrap();
-        std::fs::create_dir(dir.join("base")).unwrap();
-        let child = dir.join("stratum.config.jsonc");
-        std::fs::write(
-            &child,
-            r#"{ "project": { "extends": "./base/team.jsonc" } }"#,
-        )
-        .unwrap();
-        std::fs::write(
-            dir.join("base/team.jsonc"),
-            r#"{ "project": { "extends": "stratum:fsd" } }"#,
-        )
-        .unwrap();
-        assert_eq!(
-            config_files(&child).unwrap(),
-            vec![child.clone(), dir.join("base/team.jsonc")]
-        );
-    }
-
-    #[test]
     fn array_extends_merges_left_to_right_and_child_wins() {
         let dir = tempfile::tempdir().unwrap();
         let dir = Utf8Path::from_path(dir.path()).unwrap();
@@ -272,7 +209,6 @@ mod tests {
             "project": { "extends": ["stratum:recommended", "./a.jsonc", "./b.jsonc"], "ignore": ["c/**"] },
             "rules": { "stratum/purity": { "severity": "off" } }
         });
-        std::fs::write(&child, serde_json::to_string(&doc).unwrap()).unwrap();
         let merged = resolve(&child, doc).unwrap();
         assert_eq!(merged["rules"]["stratum/purity"]["severity"], "off");
         assert!(
@@ -296,7 +232,6 @@ mod tests {
                 .iter()
                 .any(|v| v == "c/**")
         );
-        assert_eq!(config_files(&child).unwrap(), vec![child, a, b]);
     }
 
     #[test]
@@ -310,15 +245,6 @@ mod tests {
         let doc = json!({ "project": { "extends": ["./a.jsonc"] } });
         assert!(matches!(
             resolve(&dir.join("root.jsonc"), doc),
-            Err(ConfigError::ExtendsCycle { .. })
-        ));
-        std::fs::write(
-            dir.join("root.jsonc"),
-            r#"{ "project": { "extends": ["./a.jsonc"] } }"#,
-        )
-        .unwrap();
-        assert!(matches!(
-            config_files(&dir.join("root.jsonc")),
             Err(ConfigError::ExtendsCycle { .. })
         ));
     }
